@@ -24,6 +24,8 @@ import { Role } from '../../roles/roles.constants';
 import { UserEntity } from '../../user/user.entity';
 import {
   ApplyAdvanceDto,
+  GeneratePayrollDto,
+  InsurancePaymentDto,
   ReopenPayrollDto,
   SettlePayrollDto,
   UnsettlePayrollDto,
@@ -31,6 +33,7 @@ import {
 } from '../dtos/payroll-line.dto';
 import { PayrollService } from '../services/payroll.service';
 import { bankWorkbook } from '../utils/payroll-bank.util';
+import { insuranceWorkbook } from '../utils/payroll-insurance.util';
 
 /** Who can look at payroll; changing it stays with the admin. */
 const PAYROLL_ROLES = [
@@ -97,6 +100,47 @@ export class PayrollController {
     res.send(file);
   }
 
+  /** The month's social-insurance list. */
+  @Get(':period/insurance')
+  @Roles(...PAYROLL_ROLES)
+  insurance(@Param('period', ParseIntPipe) period: number) {
+    return this.payroll.insurance(period);
+  }
+
+  /** The same, as an Excel file; `lines` (ids, comma-separated) limits it to chosen people. */
+  @Get(':period/insurance/xlsx')
+  @Roles(...PAYROLL_ROLES)
+  async insuranceXlsx(
+    @Param('period', ParseIntPipe) period: number,
+    @Res() res: Response,
+    @Query('lines') chosen?: string,
+  ) {
+    const all = (await this.payroll.insurance(period)).rows;
+    const keep = chosen ? new Set(chosen.split(',').map(Number)) : null;
+    const rows = (keep ? all.filter((r) => keep.has(r.lineId)) : all).map(
+      (r, i) => ({ ...r, no: i + 1 }),
+    );
+    const file = await insuranceWorkbook(period, rows);
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="payroll-${period}-insurance.xlsx"`,
+    );
+    res.send(file);
+  }
+
+  @Post(':period/insurance/payment')
+  @Roles(...PAYROLL_ROLES)
+  insurancePayment(
+    @Param('period', ParseIntPipe) period: number,
+    @Body() dto: InsurancePaymentDto,
+  ) {
+    return this.payroll.setInsurancePayment(period, dto);
+  }
+
   @Post(':period/settle')
   @Roles(...PAYROLL_ROLES)
   settleMonth(
@@ -126,8 +170,18 @@ export class PayrollController {
 
   @Post(':period/generate')
   @Roles(...PAYROLL_ROLES)
-  generate(@Param('period', ParseIntPipe) period: number) {
-    return this.payroll.generate(period);
+  generate(
+    @Param('period', ParseIntPipe) period: number,
+    @Body() dto: GeneratePayrollDto,
+  ) {
+    return this.payroll.generate(period, dto.userIds);
+  }
+
+  /** Who «generate» can make a line for. */
+  @Get(':period/candidates')
+  @Roles(...PAYROLL_ROLES)
+  candidates(@Param('period', ParseIntPipe) period: number) {
+    return this.payroll.candidates(period);
   }
 
   @Post(':period/recalculate')

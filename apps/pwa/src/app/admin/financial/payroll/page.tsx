@@ -10,7 +10,7 @@ import { Button, Dropdown, Input } from '@/ui/atoms';
 import { Badge } from '@/ui/atoms/ui.badge';
 import { DataView, PersonLabel, Table } from '@/ui/molecules';
 import { ConfirmModal } from '@/ui/molecules/confirm-modal';
-import { IconAlertTriangle, IconBuildingBank, IconCash, IconCheck, IconFileText, IconFilterOff, IconLockOpen, IconPencil, IconPlus, IconReceipt2, IconRefresh, IconSearch, IconTrash } from '@tabler/icons-react';
+import { IconAlertTriangle, IconBuildingBank, IconCash, IconCheck, IconFileText, IconFilterOff, IconLockOpen, IconPencil, IconPlus, IconReceipt2, IconRefresh, IconSearch, IconShieldCheck, IconTrash } from '@tabler/icons-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Suspense, useState } from 'react';
@@ -27,11 +27,12 @@ import {
   useSettlePayrollLine,
   useSettlePayrollMonth,
   useUnsettlePayrollLine,
-  useGeneratePayroll,
   usePayrollMonth,
   useRecalculatePayroll,
 } from './payroll.api';
 import { BankModal } from './payroll.component.bank-modal';
+import { GenerateModal } from './payroll.component.generate-modal';
+import { InsuranceModal } from './payroll.component.insurance-modal';
 import { ReopenModal } from './payroll.component.reopen-modal';
 import { splitTransfers } from './payroll.util.transfers';
 import { SettleModal } from './payroll.component.settle-modal';
@@ -101,7 +102,6 @@ function PayrollContent() {
   const { data, error, isLoading, refresh } = usePayrollMonth(period);
   // The CEO and the finance manager look; the admin changes.
   const canEdit = useAuth().hasAnyRole([Role.ADMIN, Role.CEO, Role.FINANCE_MANAGER, Role.PERSONNEL]);
-  const generate = useGeneratePayroll();
   const recalculate = useRecalculatePayroll();
   const finalize = useFinalizePayroll();
   const remove = useDeletePayrollLine();
@@ -116,7 +116,9 @@ function PayrollContent() {
   const lineHref = (l: PayrollLine) => `/admin/financial/payroll/line/${l.id}`;
   const [removing, setRemoving] = useState<PayrollLine | null>(null);
   const [finalizing, setFinalizing] = useState(false);
+  const [generating, setGenerating] = useState(false);
   const [bankOpen, setBankOpen] = useState(false);
+  const [insuranceOpen, setInsuranceOpen] = useState(false);
   const [finalizingLine, setFinalizingLine] = useState<PayrollLine | null>(null);
   /** What is being reopened: one line, or the whole month. */
   /** What is being settled: one transfer of one line, or the shown final lines in bulk. */
@@ -125,15 +127,6 @@ function PayrollContent() {
   const [reopening, setReopening] = useState<PayrollLine | 'month' | null>(null);
 
   const fail = (fallback: string) => (e: unknown) => toast.error((e as Error)?.message ?? fallback);
-
-  const handleGenerate = () =>
-    generate
-      .submit(period)
-      .then((r) => {
-        toast.success(r.created ? `${r.created.toLocaleString('fa-IR')} ردیف ساخته شد` : 'ردیف تازه‌ای لازم نبود');
-        refresh();
-      })
-      .catch(fail('ساخت ردیف‌ها انجام نشد'));
 
   const handleRecalculate = () =>
     recalculate
@@ -271,7 +264,7 @@ function PayrollContent() {
       <div className="flex flex-wrap gap-2">
         {canEdit && (
           <>
-        <Button className="gap-1" disabled={generate.isLoading || (isFinal && !month?.missing)} onClick={handleGenerate}>
+        <Button className="gap-1" disabled={isFinal && !month?.missing} onClick={() => setGenerating(true)}>
           <IconPlus className="size-4" />
           ساخت ردیف‌ها
           {month && month.missing > 0 && <Badge tone="info">{month.missing.toLocaleString('fa-IR')} نفر</Badge>}
@@ -299,6 +292,10 @@ function PayrollContent() {
         <Button variant="outline" className="gap-1" disabled={!month?.items.length} onClick={() => setBankOpen(true)}>
           <IconBuildingBank className="size-4" />
           خروجی بانک
+        </Button>
+        <Button variant="outline" className="gap-1" disabled={!month?.items.length} onClick={() => setInsuranceOpen(true)}>
+          <IconShieldCheck className="size-4" />
+          لیست بیمه
         </Button>
         {canEdit && finalRows.length > 0 && (
           <Button variant="outline" className="gap-1 border-emerald-200 text-emerald-700" onClick={() => setSettling('bulk')}>
@@ -539,7 +536,9 @@ function PayrollContent() {
         confirmButtonText="لغو تسویه"
         isLoading={unsettleLine.isLoading}
       />
+      {generating && <GenerateModal period={period} onClose={() => setGenerating(false)} onDone={refresh} />}
       {bankOpen && <BankModal period={period} onClose={() => setBankOpen(false)} onChanged={refresh} />}
+      {insuranceOpen && <InsuranceModal period={period} canEdit={canEdit} onClose={() => setInsuranceOpen(false)} onChanged={refresh} />}
 
       {reopening && (
         <ReopenModal

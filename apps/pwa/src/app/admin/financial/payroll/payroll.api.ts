@@ -2,14 +2,14 @@ import { useSwrHelper, useSwrMutationHelper } from '@/libs/api/api.hook.use-swr-
 import { deleteFetcher, fetcher, patchFetcher, postFetcher } from '@/libs/api/api.util.fetcher';
 import useSWR from 'swr';
 import useSWRMutation from 'swr/mutation';
-import { BankMonth, LineAdvances, Payslip, PayrollLine, PayrollMonth, SettleKind, UpdatePayrollLineDto } from './payroll.types';
+import { BankMonth, InsuranceMonth, LineAdvances, Payslip, PayrollCandidate, PayrollLine, PayrollMonth, SettleKind, UpdatePayrollLineDto } from './payroll.types';
 
 export function usePayrollMonth(period: number | null) {
   return useSwrHelper(useSWR<PayrollMonth>(period ? `/admin/finance/payroll/${period}` : null, fetcher));
 }
 
-/** A month-level action: generate, recalculate or finalize. */
-function useMonthAction<T>(action: 'generate' | 'recalculate' | 'finalize') {
+/** A month-level action: recalculate or finalize. */
+function useMonthAction<T>(action: 'recalculate' | 'finalize') {
   return useSwrMutationHelper(
     useSWRMutation(
       `/admin/finance/payroll/${action}`,
@@ -18,7 +18,23 @@ function useMonthAction<T>(action: 'generate' | 'recalculate' | 'finalize') {
   );
 }
 
-export const useGeneratePayroll = () => useMonthAction<{ created: number; existing: number }>('generate');
+/** Makes draft lines for the chosen people. */
+export function useGeneratePayroll() {
+  return useSwrMutationHelper(
+    useSWRMutation(
+      '/admin/finance/payroll/generate',
+      (_key: string, { arg }: { arg: { period: number; userIds: number[] } }) =>
+        postFetcher<{ userIds: number[] }, { created: number; existing: number }>(`/admin/finance/payroll/${arg.period}/generate`, {
+          arg: { userIds: arg.userIds },
+        }),
+    ),
+  );
+}
+
+/** Who a line can be made for; fetched only while the dialog is open. */
+export function usePayrollCandidates(period: number | null) {
+  return useSwrHelper(useSWR<PayrollCandidate[]>(period ? `/admin/finance/payroll/${period}/candidates` : null, fetcher));
+}
 export const useRecalculatePayroll = () => useMonthAction<{ recalculated: number }>('recalculate');
 export const useFinalizePayroll = () => useMonthAction<{ finalized: number }>('finalize');
 
@@ -81,6 +97,25 @@ export function useReopenPayrollMonth() {
 /** The month's bank transfers; fetched only while the dialog is open. */
 export function useBankMonth(period: number | null) {
   return useSwrHelper(useSWR<BankMonth>(period ? `/admin/finance/payroll/${period}/bank` : null, fetcher));
+}
+
+/** The month's social-insurance list; fetched only while the dialog is open. */
+export function useInsuranceMonth(period: number | null) {
+  return useSwrHelper(useSWR<InsuranceMonth>(period ? `/admin/finance/payroll/${period}/insurance` : null, fetcher));
+}
+
+/** Marks the chosen lines' insurance as paid (today when `date` is left out) or unpaid. */
+export function useSetInsurancePayment() {
+  return useSwrMutationHelper(
+    useSWRMutation(
+      '/admin/finance/payroll/insurance/payment',
+      (_key: string, { arg }: { arg: { period: number; lineIds: number[]; paid: boolean; date?: string } }) =>
+        postFetcher<{ lineIds: number[]; paid: boolean; date?: string }, { changed: number }>(
+          `/admin/finance/payroll/${arg.period}/insurance/payment`,
+          { arg: { lineIds: arg.lineIds, paid: arg.paid, date: arg.date } },
+        ),
+    ),
+  );
 }
 
 /** A person's approved advances to take off one line. */

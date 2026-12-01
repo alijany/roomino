@@ -170,9 +170,10 @@ eidi/severance, settlement and net agreements have no sheet data, so the spec
 checks them against the formulas, not against the sheet.
 
 `/finance/payroll` (admin): `GET :period` the month (lines, totals, how many
-people have no line), `POST :period/generate` a draft line for everyone who
-works in the month (hired by it, not gone, with a confirmed salary; the year's
-parameters must exist), `POST :period/recalculate` every draft again,
+people have no line), `GET :period/candidates` who can get one (hired by the
+month, not gone, with a confirmed salary, no line yet), `POST :period/generate
+{ userIds? }` a draft line for the chosen of them, or all when left out (the
+year's parameters must exist), `POST :period/recalculate` every draft again,
 `POST :period/finalize` freezes the month, `PATCH lines/:id` a draft's inputs,
 `POST lines/:id/finalize` freezes one person's line, `DELETE lines/:id` a draft.
 `GET :period/bank` is the month's **bank transfers** — for each person one row for
@@ -185,6 +186,19 @@ A final line can be **reopened** — `POST lines/:id/reopen` or, for the whole
 month, `POST :period/reopen`, each with a required `reason`: it goes back to a
 draft, and when, by whom and why are kept on the line (`revisions`) for good;
 the payslip says «بازنگری‌شده» once it has any.
+
+**Insurance list.** `GET :period/insurance` lists the month's lines that carry
+social insurance, from the figures already on them (nothing is recalculated):
+the worker's and employer's shares (the latter includes unemployment), whether
+the company bears the worker's share (`net`, or `hybrid` for a person agreed
+net, judged by the frozen `facts` on a final line), the total and the company's
+cost. A plain net salary is grossed up without the month's variable items, so
+such a row with any of them is flagged `variableOnWorker`; its company cost still
+counts the whole worker share. Supplementary insurance is not part of the list.
+`GET :period/insurance/xlsx?lines=1,2` is the Excel file, and
+`POST :period/insurance/payment { lineIds, paid, date? }` marks rows paid or
+unpaid (`insurancePaidOn`). Only a final line can be paid, and a line whose
+insurance is paid cannot be reopened until it is marked unpaid.
 
 **Facts on a final line.** When a line is finalised, the person's facts that move
 their pay (dates, married, children, insurance, tax exemption, agreement and

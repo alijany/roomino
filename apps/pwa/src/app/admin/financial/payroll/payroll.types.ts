@@ -76,6 +76,9 @@ export interface PayrollLine {
   totalCost: number;
 }
 
+/** Someone a month's line can be made for. */
+export type PayrollCandidate = Pick<PayrollUser, 'id' | 'name' | 'personnelCode' | 'jobTitle' | 'profilePicture'>;
+
 export interface PayrollMonth {
   period: number;
   status: PayrollStatus;
@@ -161,6 +164,60 @@ export interface BankMonth {
   totals: { count: number; salary: number; extras: number; total: number };
   missingSheba: number;
   drafts: number;
+}
+
+/** One insured person's social insurance for a month. Money is in rial. */
+export interface InsuranceRow {
+  no: number;
+  lineId: number;
+  name: string | null;
+  personnelCode: string | null;
+  nationalId: string | null;
+  insuranceNumber: string | null;
+  insuranceType: 'worker' | 'board';
+  days: number;
+  workerShare: number;
+  /** Includes the unemployment insurance. */
+  employerShare: number;
+  /** The company bears the worker's share (a take-home agreement). */
+  workerCovered: boolean;
+  /** Covered, but the share on this month's variable items came off the take-home. */
+  variableOnWorker: boolean;
+  total: number;
+  companyCost: number;
+  status: PayrollStatus;
+  /** The day it was marked paid; null until then. */
+  paidOn: string | null;
+}
+
+/** The figures the social-insurance office prints above its list. */
+export interface InsuranceSummary {
+  days: number;
+  dailyWage: number;
+  monthlyWage: number;
+  insurableBenefits: number;
+  insurableTotal: number;
+  grossTotal: number;
+  employerRate: number;
+  unemploymentRate: number;
+  workerRate: number;
+  employerOnly: number;
+  unemployment: number;
+}
+
+export interface InsuranceMonth {
+  summary: InsuranceSummary | null;
+  period: number;
+  rows: InsuranceRow[];
+  totals: {
+    count: number;
+    workerShare: number;
+    employerShare: number;
+    total: number;
+    companyCost: number;
+    paid: number;
+    unpaid: number;
+  };
 }
 
 /** An approved advance (مساعده) of a person, in rial. */

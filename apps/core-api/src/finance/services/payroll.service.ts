@@ -10,6 +10,7 @@ import { getMonth, getYear } from 'date-fns-jalali';
 import { BaseRepositoryService } from '../../libs/orm/orm.repository.service.base';
 import { UserEntity } from '../../user/user.entity';
 import {
+  InsurancePaymentDto,
   SettleKind,
   SettlePayrollDto,
   UnsettlePayrollDto,
@@ -33,6 +34,10 @@ import {
 } from '../utils/payroll-calculator.util';
 import { readBigint } from '../utils/money.util';
 import { BankRow, periodName } from '../utils/payroll-bank.util';
+import {
+  InsuranceRow,
+  InsuranceSummary,
+} from '../utils/payroll-insurance.util';
 import { SiteSettingsService } from '../../settings/site-settings.service';
 import { tehranToday } from '../../attendance/utils/attendance-time.util';
 import { OnCallService } from '../../attendance/services/oncall.service';
@@ -192,11 +197,25 @@ export class PayrollService extends BaseRepositoryService<PayrollLineEntity> {
     };
   }
 
-  /** Add a draft line for everyone who works in `period` and has none yet. */
-  async generate(period: number) {
+  /** Who a line can be made for: works in `period`, has a salary and no line yet. */
+  async candidates(period: number) {
     assertPeriod(period);
-    const ctx = await this.contextFor(period);
+    const { eligible } = await this.eligibility(
+      period,
+      await this.salariesAt(period),
+    );
+    return eligible
+      .sort((a, b) => a.id - b.id)
+      .map((user) => ({
+        id: user.id,
+        name: user.legalName ?? null,
+        personnelCode: user.personnelCode ?? null,
+        jobTitle: user.jobTitle ?? null,
+        profilePicture: user.profilePicture ?? null,
+      }));
+  }
 
+  private async eligibility(period: number, salaries: Map<number, number>) {
     const have = new Set(
       (await this.repository.find({ period }, { fields: ['user'] })).map(
         (l) => l.user.id,
@@ -205,8 +224,20 @@ export class PayrollService extends BaseRepositoryService<PayrollLineEntity> {
     const people = await this.em.find(UserEntity, {});
     const eligible = people.filter(
       (u) =>
-        !have.has(u.id) && ctx.salaries.has(u.id) && this.employedIn(u, period),
+        !have.has(u.id) && salaries.has(u.id) && this.employedIn(u, period),
     );
+    return { eligible, existing: have.size };
+  }
+
+  /** Add a draft line for the chosen people, or everyone eligible. */
+  async generate(period: number, userIds?: number[]) {
+    assertPeriod(period);
+    const ctx = await this.contextFor(period);
+    const found = await this.eligibility(period, ctx.salaries);
+    const chosen = userIds ? new Set(userIds) : null;
+    const eligible = chosen
+      ? found.eligible.filter((u) => chosen.has(u.id))
+      : found.eligible;
 
     const onCallPay = await this.onCallPay(period);
     for (const user of eligible) {
@@ -216,7 +247,7 @@ export class PayrollService extends BaseRepositoryService<PayrollLineEntity> {
       this.em.persist(line);
     }
     await this.em.flush();
-    return { created: eligible.length, existing: have.size };
+    return { created: eligible.length, existing: found.existing };
   }
 
   /**
@@ -509,6 +540,181 @@ export class PayrollService extends BaseRepositoryService<PayrollLineEntity> {
     };
   }
 
+  /**
+   * The month's social-insurance list: every line that has insurance, from the
+   * figures already on it — nothing is worked out again.
+   */
+  async insurance(period: number) {
+    assertPeriod(period);
+    const lines = await this.repository.find(
+      { period },
+      { populate: ['user'], orderBy: { user: 'ASC' } },
+    );
+    const rows = lines
+      .map((line) => this.insuranceRow(line))
+      .filter((r) => r.total > 0)
+      .map((r, i) => ({ ...r, no: i + 1 }));
+
+    const set = await this.settings.forYear(Math.floor(period / 100));
+    const listed = new Set(rows.map((r) => r.lineId));
+
+    const sum = (list: InsuranceRow[], pick: (r: InsuranceRow) => number) =>
+      list.reduce((total, r) => total + pick(r), 0);
+    return {
+      period,
+      rows,
+      summary: set
+        ? this.insuranceSummary(
+            lines.filter((l) => listed.has(l.id)),
+            set.values,
+          )
+        : null,
+      totals: {
+        count: rows.length,
+        workerShare: sum(rows, (r) => r.workerShare),
+        employerShare: sum(rows, (r) => r.employerShare),
+        total: sum(rows, (r) => r.total),
+        companyCost: sum(rows, (r) => r.companyCost),
+        paid: sum(
+          rows.filter((r) => r.paidOn),
+          (r) => r.total,
+        ),
+        unpaid: sum(
+          rows.filter((r) => !r.paidOn),
+          (r) => r.total,
+        ),
+      },
+    };
+  }
+
+  /**
+   * The list's head figures. A line keeps the two shares only, so the insured
+   * base is read back from the worker's share, and the unemployment insurance
+   * is split out of the employer's by the year's rates.
+   */
+  private insuranceSummary(
+    lines: PayrollLineEntity[],
+    values: PayrollValues,
+  ): InsuranceSummary {
+    const summary: InsuranceSummary = {
+      days: 0,
+      dailyWage: 0,
+      monthlyWage: 0,
+      insurableBenefits: 0,
+      insurableTotal: 0,
+      grossTotal: 0,
+      employerRate: values.insEmployer,
+      unemploymentRate: values.insUnemployment,
+      workerRate: values.insWorker,
+      employerOnly: 0,
+      unemployment: 0,
+    };
+    for (const line of lines) {
+      const days = Number(line.days);
+      const base = values.insWorker
+        ? Math.round(
+            (readBigint(line.workerInsurance) * 100) / values.insWorker,
+          )
+        : 0;
+      const wage = Math.min(
+        readBigint(line.base) + readBigint(line.seniority),
+        base,
+      );
+      const employer = readBigint(line.employerInsurance);
+      const board =
+        (line.facts?.insuranceType ?? line.user.insuranceType) === 'board';
+      const unemployment = board
+        ? 0
+        : Math.round(
+            (employer * values.insUnemployment) /
+              (values.insEmployer + values.insUnemployment || 1),
+          );
+      summary.days += days;
+      summary.dailyWage += days ? Math.round(wage / days) : 0;
+      summary.monthlyWage += wage;
+      summary.insurableBenefits += base - wage;
+      summary.insurableTotal += base;
+      summary.grossTotal += readBigint(line.gross);
+      summary.unemployment += unemployment;
+      summary.employerOnly += employer - unemployment;
+    }
+    return summary;
+  }
+
+  private insuranceRow(line: PayrollLineEntity): InsuranceRow {
+    const user = line.user;
+    const workerShare = readBigint(line.workerInsurance);
+    const employerShare = readBigint(line.employerInsurance);
+    // A hybrid line says «hybrid»; whether it was agreed net is the person's fact.
+    const workerCovered =
+      line.agreement === 'net' ||
+      (line.agreement === 'hybrid' &&
+        (line.facts?.agreementType ?? user.agreementType) === 'net');
+    return {
+      no: 0,
+      lineId: line.id,
+      name: user.legalName ?? null,
+      personnelCode: user.personnelCode ?? null,
+      nationalId: user.nationalId ?? null,
+      insuranceNumber: user.insuranceNumber ?? null,
+      insuranceType:
+        (line.facts?.insuranceType ?? user.insuranceType) === 'board'
+          ? 'board'
+          : 'worker',
+      days: Number(line.days),
+      workerShare,
+      employerShare,
+      workerCovered,
+      // A plain net salary is grossed up without the month's variable items
+      // (a hybrid one pays those outside insurance).
+      variableOnWorker:
+        line.agreement === 'net' &&
+        [
+          line.bonus,
+          line.commission,
+          line.onCall,
+          line.overtime,
+          line.mission,
+          line.eidi,
+          line.severance,
+          line.leaveBuyout,
+        ].some((v) => readBigint(v) > 0),
+      total: workerShare + employerShare,
+      companyCost: employerShare + (workerCovered ? workerShare : 0),
+      status: line.status,
+      paidOn: line.insurancePaidOn ?? null,
+    };
+  }
+
+  /**
+   * Mark the chosen lines' insurance as paid on a day, or unpaid again. Only a
+   * final line with insurance can be paid; one already paid keeps its day.
+   */
+  async setInsurancePayment(period: number, dto: InsurancePaymentDto) {
+    assertPeriod(period);
+    const ids = [...new Set(dto.lineIds)];
+    const lines = await this.repository.find(
+      { period, id: { $in: ids } },
+      { populate: ['user'] },
+    );
+    if (
+      lines.length !== ids.length ||
+      lines.some((l) => this.insuranceRow(l).total <= 0)
+    ) {
+      throw new BadRequestException('ردیف بیمه‌ای پیدا نشد');
+    }
+    if (dto.paid && lines.some((l) => l.status !== PayrollLineStatus.FINAL)) {
+      throw new ConflictException('فقط بیمه‌ی ردیف قطعی‌شده تسویه می‌شود');
+    }
+    const day = dto.paid ? this.settleDate(dto.date) : undefined;
+    const changed = lines.filter(
+      (l) => Boolean(l.insurancePaidOn) !== dto.paid,
+    );
+    changed.forEach((l) => (l.insurancePaidOn = day));
+    await this.em.flush();
+    return { changed: changed.length };
+  }
+
   /** Whether the period lies between the start of cooperation and the end of the trial. */
   private inProbation(user: UserEntity, period: number) {
     if (!user.probationEndDate || !user.hireDate) return false;
@@ -694,6 +900,11 @@ export class PayrollService extends BaseRepositoryService<PayrollLineEntity> {
 
   /** A paid line is not opened again until its payments are taken back. */
   private assertUnpaid(lines: PayrollLineEntity[]) {
+    if (lines.some((l) => l.insurancePaidOn)) {
+      throw new ConflictException(
+        'بیمه‌ی تسویه‌شده دارد؛ ابتدا در لیست بیمه تسویه‌ی آن را لغو کنید',
+      );
+    }
     const paid = lines.filter((l) => l.salaryPaidOn || l.extrasPaidOn);
     if (paid.length) {
       throw new ConflictException(

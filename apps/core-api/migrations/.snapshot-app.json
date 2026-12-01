@@ -8827,6 +8827,22 @@
           "comment": null,
           "enumItems": [],
           "mappedType": "date"
+        },
+        "insurance_paid_on": {
+          "name": "insurance_paid_on",
+          "type": "date",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": 0,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "enumItems": [],
+          "mappedType": "date"
         }
       },
       "name": "payroll_line_entity",

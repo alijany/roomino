@@ -127,6 +127,10 @@ export class PayrollLineEntity extends BaseEntity {
   @Property({ type: 'date', nullable: true })
   extrasPaidOn?: string;
 
+  /** The day the month's social insurance was paid for this line; empty until then. */
+  @Property({ type: 'date', nullable: true })
+  insurancePaidOn?: string;
+
   // --- results (rial) --------------------------------------------------------
 
   /** The agreed salary this month was computed from. */

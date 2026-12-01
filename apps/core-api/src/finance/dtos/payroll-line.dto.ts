@@ -13,6 +13,7 @@ const Num = () =>
     Array.isArray(value) ? value.map(toNumber) : toNumber(value),
   );
 import {
+  ArrayNotEmpty,
   IsArray,
   IsBoolean,
   IsIn,
@@ -147,6 +148,31 @@ export class SettlePayrollDto {
   @IsArray()
   @IsInt({ each: true })
   lineIds?: number[];
+}
+
+/** Whose lines to make; everyone eligible when left out. */
+export class GeneratePayrollDto {
+  @IsOptional()
+  @IsArray()
+  @ArrayNotEmpty({ message: 'کسی انتخاب نشده است' })
+  @IsInt({ each: true })
+  userIds?: number[];
+}
+
+/** Mark the social insurance of chosen lines as paid or unpaid. */
+export class InsurancePaymentDto {
+  @IsArray()
+  @ArrayNotEmpty({ message: 'ردیفی انتخاب نشده است' })
+  @IsInt({ each: true })
+  lineIds: number[];
+
+  @IsBoolean()
+  paid: boolean;
+
+  /** The day it was paid; today when left out. */
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'تاریخ تسویه نامعتبر است' })
+  date?: string;
 }
 
 /** Take the paid mark off a line's transfer. */

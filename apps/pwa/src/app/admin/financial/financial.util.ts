@@ -42,6 +42,23 @@ export function periodLabel(period: number | null | undefined): string {
 export const rial = (value: number | null | undefined) =>
   value === null || value === undefined ? '—' : value.toLocaleString('fa-IR');
 
+/** Arabic ي/ك, Persian or Arabic digits and half-spaces all match their plain forms. */
+const searchable = (text: string) =>
+  text
+    .replace(/ي/g, 'ی')
+    .replace(/ك/g, 'ک')
+    .replace(/\u200c/g, ' ')
+    .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+    .toLowerCase()
+    .trim();
+
+/** Whether any of the values contains what was typed; everything matches an empty box. */
+export function matchesSearch(query: string, values: (string | null | undefined)[]) {
+  const wanted = searchable(query);
+  return !wanted || values.some((v) => v && searchable(v).includes(wanted));
+}
+
 /** `+۲۵٪` / `−۵٪`, left-to-right so the sign stays in front. */
 export function percentLabel(value: number | null): string {
   if (value === null) return '—';
