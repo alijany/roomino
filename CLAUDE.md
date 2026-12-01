@@ -5,12 +5,13 @@ A reusable monorepo boilerplate: NestJS backend + Next.js 15 frontend, with auth
 ## Monorepo Layout
 
 The product is **Roomino / لایفی‌نو** — a Persian, RTL, Jalali-calendar internal
-tool. Three business domains today:
+tool. Four business domains today:
 
 | Domain | Backend | Frontend |
 |---|---|---|
 | Meeting rooms | `src/meeting/` | `src/app/dashboard/{reservations,rooms,reports}/` |
 | Finance & external payments | `src/finance/` ([README](apps/core-api/src/finance/README.md)) | `src/app/dashboard/finance/` ([README](apps/pwa/src/app/dashboard/finance/README.md)) |
+| Cash ledger (حسابداری نقدی) | `src/cashbook/` ([README](apps/core-api/src/cashbook/README.md)) | `src/app/admin/cashbook/` |
 | Attendance & leave | `src/attendance/` ([README](apps/core-api/src/attendance/README.md)) | `src/app/dashboard/attendance/` ([README](apps/pwa/src/app/dashboard/attendance/README.md)) |
 
 Everything else (`auth`, `user`, `roles`, `notification`, `sms`, `storage`) is

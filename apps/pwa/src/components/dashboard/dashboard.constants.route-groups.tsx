@@ -3,7 +3,11 @@
 import {
   IconAdjustmentsHorizontal,
   IconBuildingBank,
+  IconArrowsExchange,
+  IconBook2,
   IconBuildingStore,
+  IconCategory2,
+  IconFileImport,
   IconCashBanknote,
   IconChartPie,
   IconCalendarCog,
@@ -271,6 +275,44 @@ export const RouteItems = {
     icon: <IconTool className="size-5" />
   },
 
+  // --- حسابداری نقدی -----------------------------------------------------------
+  cashbookHome: {
+    href: "/admin/cashbook",
+    label: "پیشخوان",
+    roles: [Role.FINANCE, Role.ADMIN],
+    icon: <IconBook2 className="size-5" />
+  },
+  cashbookTransactions: {
+    href: "/admin/cashbook/transactions",
+    label: "تراکنش‌ها",
+    roles: [Role.FINANCE, Role.ADMIN],
+    icon: <IconArrowsExchange className="size-5" />
+  },
+  cashbookReports: {
+    href: "/admin/cashbook/reports",
+    label: "گزارش جریان نقدی",
+    roles: [Role.FINANCE, Role.ADMIN],
+    icon: <IconReportAnalytics className="size-5" />
+  },
+  cashbookAccounts: {
+    href: "/admin/cashbook/accounts",
+    label: "حساب‌ها",
+    roles: [Role.FINANCE, Role.ADMIN],
+    icon: <IconBuildingBank className="size-5" />
+  },
+  cashbookSettings: {
+    href: "/admin/cashbook/settings",
+    label: "سرفصل‌ها و برچسب‌ها",
+    roles: [Role.FINANCE, Role.ADMIN],
+    icon: <IconCategory2 className="size-5" />
+  },
+  cashbookImport: {
+    href: "/admin/cashbook/import",
+    label: "ورود از شیت",
+    roles: [Role.ADMIN, Role.SENIOR_FINANCE],
+    icon: <IconFileImport className="size-5" />
+  },
+
   financeSettings: {
     href: "/admin/finance/settings",
     label: "تنظیمات مالی",
@@ -382,6 +424,21 @@ export const routeGroups: RouteGroup[] = [
       RouteItems.salaryHistory,
       RouteItems.finalSettlement,
       RouteItems.advanceRequestReview,
+    ]
+  },
+  {
+    id: "cashbook-management",
+    workspace: "management",
+    label: "حسابداری نقدی",
+    description: "تراکنش‌ها، حساب‌ها و گزارش جریان نقدی",
+    icon: <IconBook2 className="size-5" />,
+    routes: [
+      RouteItems.cashbookHome,
+      RouteItems.cashbookTransactions,
+      RouteItems.cashbookReports,
+      RouteItems.cashbookAccounts,
+      RouteItems.cashbookSettings,
+      RouteItems.cashbookImport,
     ]
   },
   {

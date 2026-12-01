@@ -1,0 +1,341 @@
+'use client';
+
+import { PageHeader, Panel } from '@/app/dashboard/attendance/attendance.component.layout';
+import { RoleProtectedRoute } from '@/components/auth/auth.component.role-protected-route';
+import { RouteItems } from '@/components/dashboard/dashboard.constants.route-groups';
+import { DashbaordLayout } from '@/components/dashboard/dashboard.layout';
+import { formatMoney } from '@/libs/format/format.util';
+import { Badge, Button, CurrencyInput, Input, Modal } from '@/ui/atoms';
+import { DataView, Table } from '@/ui/molecules';
+import { DatePickerField } from '@/ui/molecules/date-picker-field';
+import {
+  IconArrowRight,
+  IconBuildingBank,
+  IconChevronLeft,
+  IconChevronRight,
+  IconScale,
+  IconTrash,
+  IconX,
+} from '@tabler/icons-react';
+import { addMonths, endOfMonth, format as formatJalali, startOfMonth } from 'date-fns-jalali';
+import Link from 'next/link';
+import { useParams } from 'next/navigation';
+import { useMemo, useState } from 'react';
+import { toast } from 'react-toastify';
+import { useCashAccountDaily, useReconcileCashAccount, useRemoveCashReconciliation } from '../../cashbook.api';
+import { ACCOUNT_TYPE_LABELS } from '../../cashbook.constants';
+import { CashDailyRow } from '../../cashbook.types';
+import { fromApiDate, jalaliDate, toApiDate } from '../../cashbook.util';
+
+const money = (value: number) => formatMoney(value, { withUnit: false });
+
+/** The closing balance across the month as a thin line. */
+function Trend({ values }: { values: number[] }) {
+  if (values.length < 2) return null;
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const span = max - min || 1;
+  const points = values
+    .map((v, i) => `${(i / (values.length - 1)) * 100},${34 - ((v - min) / span) * 30}`)
+    .join(' ');
+  return (
+    <svg viewBox="0 0 100 38" preserveAspectRatio="none" className="h-16 w-full" aria-hidden>
+      <polyline points={points} fill="none" stroke="currentColor" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+    </svg>
+  );
+}
+
+function Check({ row }: { row: CashDailyRow }) {
+  const check = row.reconciliation;
+  if (!check) return <span className="text-slate-300">—</span>;
+  return check.difference === 0 ? (
+    <Badge tone="success">بدون مغایرت</Badge>
+  ) : (
+    <span className="flex items-center gap-2">
+      <Badge tone="danger">مغایرت</Badge>
+      <span dir="ltr" className="text-xs font-semibold tabular-nums text-rose-600">
+        {money(check.difference)}
+      </span>
+    </span>
+  );
+}
+
+export default function CashbookAccountPage() {
+  const { id } = useParams<{ id: string }>();
+  const accountId = Number(id);
+  const [month, setMonth] = useState(new Date());
+  const from = toApiDate(startOfMonth(month));
+  const to = toApiDate(endOfMonth(month));
+  const daily = useCashAccountDaily(accountId, from, to);
+  const reconcile = useReconcileCashAccount(accountId);
+  const remove = useRemoveCashReconciliation(accountId);
+
+  const [checking, setChecking] = useState<CashDailyRow | null>(null);
+  const [date, setDate] = useState(new Date());
+  const [bank, setBank] = useState<number | null>(null);
+  const [note, setNote] = useState('');
+
+  const data = daily.data;
+  const today = toApiDate(new Date());
+  const isCurrent = formatJalali(month, 'yyyy-M') === formatJalali(new Date(), 'yyyy-M');
+  const headline = useMemo(() => {
+    if (!data) return 0;
+    return (isCurrent ? data.days.find((d) => d.date === today) : undefined)?.closing ?? data.closing;
+  }, [data, isCurrent, today]);
+  const totals = useMemo(
+    () =>
+      (data?.days ?? []).reduce(
+        (sum, d) => ({ in: sum.in + d.in + d.transferIn, out: sum.out + d.out + d.transferOut }),
+        { in: 0, out: 0 },
+      ),
+    [data],
+  );
+
+  const ledgerOn = (value: Date) => data?.days.find((d) => d.date === toApiDate(value))?.closing;
+
+  const openCheck = (row: CashDailyRow) => {
+    setChecking(row);
+    setDate(fromApiDate(row.date));
+    // Stored in rial, shown in toman by the input.
+    setBank(row.reconciliation ? row.reconciliation.bankBalance : null);
+    setNote(row.reconciliation?.note ?? '');
+  };
+
+  const submit = async () => {
+    if (bank === null) return;
+    try {
+      const result = (await reconcile.submit({
+        date: toApiDate(date),
+        bankBalance: bank,
+        note: note.trim() || undefined,
+      })) as { difference: number };
+      if (result?.difference === 0) toast.success('موجودی با بانک یکی است');
+      else toast.warning(`مغایرت ${money(Math.abs(result?.difference ?? 0))} تومان ثبت شد`);
+      setChecking(null);
+      daily.refresh();
+    } catch (error) {
+      toast.error((error as Error)?.message ?? 'ثبت انجام نشد');
+    }
+  };
+
+  const dropCheck = async () => {
+    const checkId = checking?.reconciliation?.id;
+    if (!checkId) return;
+    try {
+      await remove.submit(checkId);
+      toast.success('حذف شد');
+      setChecking(null);
+      daily.refresh();
+    } catch (error) {
+      toast.error((error as Error)?.message ?? 'حذف انجام نشد');
+    }
+  };
+
+  const ledger = ledgerOn(date);
+  const liveDifference = bank !== null && ledger !== undefined ? bank - ledger : null;
+  const account = data?.account;
+
+  return (
+    <RoleProtectedRoute allowedRoles={RouteItems.cashbookAccounts.roles}>
+      <DashbaordLayout>
+        <div className="flex grow flex-col gap-3 overflow-hidden">
+          <PageHeader
+            icon={<IconBuildingBank className="size-6" />}
+            title={account?.name ?? 'حساب'}
+            subtitle={
+              account
+                ? [ACCOUNT_TYPE_LABELS[account.type], account.bankName, account.accountNumber].filter(Boolean).join(' · ')
+                : undefined
+            }
+            actions={
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-card">
+                  <Button variant="ghost" size="sm" className="!px-2" aria-label="ماه قبل" onClick={() => setMonth(addMonths(month, -1))}>
+                    <IconChevronRight className="size-4" />
+                  </Button>
+                  <span className="min-w-28 text-center text-sm font-semibold text-slate-700">
+                    {formatJalali(month, 'LLLL yyyy')}
+                  </span>
+                  <Button variant="ghost" size="sm" className="!px-2" aria-label="ماه بعد" onClick={() => setMonth(addMonths(month, 1))}>
+                    <IconChevronLeft className="size-4" />
+                  </Button>
+                </div>
+                {!isCurrent && (
+                  <Button variant="outline" size="sm" onClick={() => setMonth(new Date())}>
+                    ماه جاری
+                  </Button>
+                )}
+                <Link href={RouteItems.cashbookAccounts.href}>
+                  <Button variant="outline" size="sm" className="!px-2" aria-label="بازگشت به حساب‌ها" title="بازگشت به حساب‌ها">
+                    <IconArrowRight className="size-4" />
+                  </Button>
+                </Link>
+              </div>
+            }
+          />
+
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-3">
+            <div className="ui-surface p-3 sm:p-4">
+              <div className="text-xs text-slate-500 sm:text-sm">{isCurrent ? 'موجودی امروز' : 'موجودی پایان ماه'}</div>
+              <div dir="ltr" className={`mt-1 truncate text-lg font-bold ${headline < 0 ? 'text-rose-600' : 'text-slate-800'}`}>
+                {formatMoney(headline)}
+              </div>
+              <div className="text-brand-600">
+                <Trend values={(data?.days ?? []).map((d) => d.closing)} />
+              </div>
+            </div>
+            <div className="ui-surface p-3 sm:p-4">
+              <div className="text-xs text-slate-500 sm:text-sm">آخرین مغایرت‌گیری</div>
+              {data?.last ? (
+                <>
+                  <div className="mt-1 text-lg font-bold text-slate-800">{jalaliDate(data.last.date)}</div>
+                  <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+                    {data.last.difference === 0 ? (
+                      <Badge tone="success">بدون مغایرت</Badge>
+                    ) : (
+                      <>
+                        <Badge tone="danger">مغایرت</Badge>
+                        <span dir="ltr" className="font-semibold tabular-nums text-rose-600">
+                          {formatMoney(data.last.difference)}
+                        </span>
+                      </>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <div className="mt-1 text-sm text-slate-400">هنوز انجام نشده</div>
+              )}
+            </div>
+            <div className="ui-surface p-3 sm:p-4">
+              <div className="text-xs text-slate-500 sm:text-sm">گردش این ماه</div>
+              <div className="mt-1 flex items-center justify-between text-sm">
+                <span className="text-slate-500">ورودی</span>
+                <span className="font-semibold text-emerald-600">{formatMoney(totals.in)}</span>
+              </div>
+              <div className="mt-1 flex items-center justify-between text-sm">
+                <span className="text-slate-500">خروجی</span>
+                <span className="font-semibold text-rose-600">{formatMoney(totals.out)}</span>
+              </div>
+            </div>
+          </div>
+
+          <Panel className="grow gap-3 overflow-hidden">
+            <div className="overflow-auto">
+              <DataView
+                data={data}
+                error={daily.error}
+                isLoading={daily.isLoading}
+                isEmpty={() => false}
+                onRetry={daily.refresh}
+              >
+                <Table
+                  rows={data?.days ?? []}
+                  rowKey={(d) => d.date}
+                  columns={[
+                    {
+                      key: 'date',
+                      header: 'تاریخ',
+                      render: (d) => (
+                        <span className={d.count ? 'font-medium text-slate-800' : 'text-slate-400'}>
+                          {jalaliDate(d.date)}
+                        </span>
+                      ),
+                    },
+                    { key: 'in', header: 'ورودی', render: (d) => (d.in + d.transferIn ? <span className="text-emerald-600">{money(d.in + d.transferIn)}</span> : <span className="text-slate-300">—</span>) },
+                    { key: 'out', header: 'خروجی', render: (d) => (d.out + d.transferOut ? <span className="text-rose-600">{money(d.out + d.transferOut)}</span> : <span className="text-slate-300">—</span>) },
+                    {
+                      key: 'closing',
+                      header: 'موجودی پایان روز',
+                      render: (d) => (
+                        <span dir="ltr" className={`font-semibold tabular-nums ${d.closing < 0 ? 'text-rose-600' : 'text-slate-800'}`}>
+                          {money(d.closing)}
+                        </span>
+                      ),
+                    },
+                    { key: 'check', header: 'مغایرت‌گیری', render: (d) => <Check row={d} /> },
+                    {
+                      key: 'actions',
+                      header: '',
+                      className: 'w-1 whitespace-nowrap',
+                      render: (d) => (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="!px-2"
+                          aria-label="ثبت موجودی بانک"
+                          title="ثبت موجودی بانک"
+                          onClick={() => openCheck(d)}
+                        >
+                          <IconScale className="size-4" />
+                        </Button>
+                      ),
+                    },
+                  ]}
+                />
+              </DataView>
+            </div>
+          </Panel>
+        </div>
+
+        <Modal isOpen={!!checking} onClose={() => setChecking(null)} className="bg-white lg:min-w-[480px]">
+          <div className="flex max-h-[90vh] min-h-0 flex-col">
+            <div className="flex shrink-0 items-center justify-between border-b border-slate-100 p-5">
+              <h3 className="text-lg font-bold text-slate-800">ثبت موجودی بانک</h3>
+              <Button variant="outline" className="!px-2" onClick={() => setChecking(null)} aria-label="بستن">
+                <IconX className="size-5" />
+              </Button>
+            </div>
+            <div className="min-h-0 grow space-y-4 overflow-y-auto p-5">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="mb-2 block font-medium text-slate-700">تاریخ (پایان روز)</label>
+                  <DatePickerField label="تاریخ" hideLabel value={date} onSelect={setDate} className="w-full justify-center gap-2" />
+                </div>
+                <div>
+                  <label className="mb-2 block font-medium text-slate-700">موجودی بانک (تومان)</label>
+                  <CurrencyInput unit="toman" value={bank} onValueChange={setBank} dir="ltr" className="text-left" />
+                </div>
+              </div>
+
+              <div className="rounded-xl bg-slate-50 p-4 text-sm">
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-500">موجودی در دفتر</span>
+                  <span dir="ltr" className="font-semibold tabular-nums text-slate-800">
+                    {ledger === undefined ? '—' : formatMoney(ledger)}
+                  </span>
+                </div>
+                <div className="mt-2 flex items-center justify-between">
+                  <span className="text-slate-500">اختلاف</span>
+                  {liveDifference === null ? (
+                    <span className="text-slate-400">—</span>
+                  ) : liveDifference === 0 ? (
+                    <Badge tone="success">بدون مغایرت</Badge>
+                  ) : (
+                    <span dir="ltr" className="font-semibold tabular-nums text-rose-600">
+                      {formatMoney(liveDifference)}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <Input label="توضیح (اختیاری)" value={note} onChange={(e) => setNote(e.target.value)} />
+            </div>
+            <div className="flex shrink-0 gap-3 border-t border-slate-100 p-5">
+              <Button className="flex-1" disabled={bank === null || reconcile.isLoading} onClick={submit}>
+                ثبت
+              </Button>
+              {checking?.reconciliation && (
+                <Button variant="outline" className="!px-3 text-rose-600" aria-label="حذف" title="حذف" onClick={dropCheck}>
+                  <IconTrash className="size-5" />
+                </Button>
+              )}
+              <Button variant="ghost" className="flex-1 bg-slate-100" onClick={() => setChecking(null)}>
+                لغو
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      </DashbaordLayout>
+    </RoleProtectedRoute>
+  );
+}
