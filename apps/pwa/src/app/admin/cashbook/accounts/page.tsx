@@ -3,46 +3,95 @@
 import { RoleProtectedRoute } from '@/components/auth/auth.component.role-protected-route';
 import { RouteItems } from '@/components/dashboard/dashboard.constants.route-groups';
 import { DashbaordLayout } from '@/components/dashboard/dashboard.layout';
-import { Badge, Button, CurrencyInput, Dropdown, Input, Modal, ToggleSwitch } from '@/ui/atoms';
+import { formatMoney } from '@/libs/format/format.util';
+import { Badge, Button, CurrencyInput, Dropdown, Input, Modal } from '@/ui/atoms';
 import { DataView, Table } from '@/ui/molecules';
+import { DatePickerField } from '@/ui/molecules/date-picker-field';
 import { PageHeader, Panel } from '@/app/dashboard/attendance/attendance.component.layout';
-import { IconBuildingBank, IconPencil, IconPlus, IconSearch, IconX } from '@tabler/icons-react';
+import { IconArrowBarToUp, IconBuildingBank, IconChevronDown, IconChevronUp, IconEye, IconPlus, IconScale, IconSearch, IconX } from '@tabler/icons-react';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { toast } from 'react-toastify';
-import { useCashMeta, useSaveCashAccount } from '../cashbook.api';
-import { BankPicker } from '../cashbook.component.bank-picker';
+import { useCashBalances, useCashMeta, useReconcileCashAccount, useReorderCashAccounts } from '../cashbook.api';
+import { AccountFormModal } from '../cashbook.component.account-form';
 import { ACCOUNT_TYPE_LABELS } from '../cashbook.constants';
-import { CashAccount, CashAccountType } from '../cashbook.types';
+import { CashAccount, CashAccountType, CashBalance } from '../cashbook.types';
+import { jalaliDate, toApiDate } from '../cashbook.util';
 
-const emptyForm = {
-  name: '',
-  type: 'current' as CashAccountType,
-  bankName: '',
-  accountNumber: '',
-  tasminoCode: '',
-  openingBalance: 0,
-  official: true,
-  active: true,
-  notes: '',
-};
+/** Records what the bank shows for an account on a day; defaults to yesterday. */
+function BankBalanceModal({ account, onClose, onDone }: { account: CashAccount | null; onClose: () => void; onDone: () => void }) {
+  const reconcile = useReconcileCashAccount(account?.id ?? 0);
+  const [date, setDate] = useState(() => new Date(Date.now() - 24 * 3600 * 1000));
+  const [bank, setBank] = useState<number | null>(null);
 
-const label = (text: string) => <label className="mb-2 block font-medium text-slate-700">{text}</label>;
+  const submit = async () => {
+    if (bank === null) return;
+    try {
+      const result = (await reconcile.submit({ date: toApiDate(date), bankBalance: bank })) as { difference: number };
+      if (result?.difference === 0) toast.success('موجودی با بانک یکی است');
+      else toast.warning(`مغایرت ${formatMoney(Math.abs(result?.difference ?? 0), { withUnit: false })} تومان ثبت شد`);
+      setBank(null);
+      onDone();
+      onClose();
+    } catch (error) {
+      toast.error((error as Error)?.message ?? 'ثبت انجام نشد');
+    }
+  };
+
+  return (
+    <Modal isOpen={!!account} onClose={onClose} className="bg-white lg:min-w-[440px]">
+      <div className="flex flex-col">
+        <div className="flex items-center justify-between border-b border-slate-100 p-5">
+          <h3 className="text-lg font-bold text-slate-800">موجودی بانک · {account?.name}</h3>
+          <Button variant="outline" className="!px-2" onClick={onClose} aria-label="بستن">
+            <IconX className="size-5" />
+          </Button>
+        </div>
+        <div className="grid gap-4 p-5 sm:grid-cols-2">
+          <div>
+            <label className="mb-2 block font-medium text-slate-700">تاریخ (پایان روز)</label>
+            <DatePickerField label="تاریخ" hideLabel value={date} onSelect={setDate} className="w-full justify-center gap-2" />
+          </div>
+          <div>
+            <label className="mb-2 block font-medium text-slate-700">موجودی بانک (تومان)</label>
+            <CurrencyInput unit="toman" value={bank} onValueChange={setBank} dir="ltr" className="text-left" />
+          </div>
+        </div>
+        <div className="flex gap-3 border-t border-slate-100 p-5">
+          <Button className="flex-1" disabled={bank === null || reconcile.isLoading} onClick={submit}>
+            ثبت
+          </Button>
+          <Button variant="ghost" className="flex-1 bg-slate-100" onClick={onClose}>
+            لغو
+          </Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
 
 export default function CashbookAccountsPage() {
   const meta = useCashMeta();
-  const save = useSaveCashAccount();
+  const balances = useCashBalances();
+  const reorder = useReorderCashAccounts();
+  const [arranging, setArranging] = useState(false);
+  const [checking, setChecking] = useState<CashAccount | null>(null);
   const [editing, setEditing] = useState<CashAccount | 'new' | null>(null);
-  const [form, setForm] = useState(emptyForm);
   const [text, setText] = useState('');
   const [type, setType] = useState<CashAccountType | null>(null);
   const [official, setOfficial] = useState<boolean | null>(null);
+  const [showAll, setShowAll] = useState(false);
 
   const canSeeUnofficial = !!meta.data?.canSeeUnofficial;
+  const balanceOf = useMemo(
+    () => new Map<number, CashBalance>((balances.data?.items ?? []).map((b) => [b.id, b])),
+    [balances.data],
+  );
 
   const rows = useMemo(() => {
     const term = text.trim();
     return (meta.data?.accounts ?? [])
+      .filter((a) => showAll || a.active)
       .filter((a) => !type || a.type === type)
       .filter((a) => official === null || a.official === official)
       .filter(
@@ -52,47 +101,24 @@ export default function CashbookAccountsPage() {
           (a.bankName ?? '').includes(term) ||
           (a.accountNumber ?? '').includes(term) ||
           (a.tasminoCode ?? '') === term,
-      );
-  }, [meta.data, text, type, official]);
+      )
+      .sort((a, b) => Number(b.active) - Number(a.active));
+  }, [meta.data, text, type, official, showAll]);
 
-  const open = (account: CashAccount | 'new') => {
-    setEditing(account);
-    setForm(
-      account === 'new'
-        ? emptyForm
-        : {
-            name: account.name,
-            type: account.type,
-            bankName: account.bankName ?? '',
-            accountNumber: account.accountNumber ?? '',
-            tasminoCode: account.tasminoCode ?? '',
-            openingBalance: Number(account.openingBalance),
-            official: account.official,
-            active: account.active,
-            notes: account.notes ?? '',
-          },
-    );
-  };
-
-  const submit = async () => {
+  // Moves an account within what is on screen, then saves the whole order.
+  const move = async (id: number, to: 'top' | 'up' | 'down') => {
+    const ids = (meta.data?.accounts ?? []).map((a) => a.id);
+    const shown = rows.map((a) => a.id);
+    const at = shown.indexOf(id);
+    const neighbour = to === 'up' ? shown[at - 1] : to === 'down' ? shown[at + 1] : shown[0];
+    if (neighbour === undefined || neighbour === id) return;
+    ids.splice(ids.indexOf(id), 1);
+    ids.splice(to === 'down' ? ids.indexOf(neighbour) + 1 : ids.indexOf(neighbour), 0, id);
     try {
-      await save.submit({
-        id: editing && editing !== 'new' ? editing.id : undefined,
-        name: form.name.trim(),
-        type: form.type,
-        bankName: form.bankName.trim() || undefined,
-        accountNumber: form.accountNumber.trim() || undefined,
-        tasminoCode: form.tasminoCode.trim() || undefined,
-        openingBalance: form.openingBalance,
-        official: form.official,
-        active: form.active,
-        notes: form.notes.trim() || undefined,
-      });
-      toast.success('ذخیره شد');
-      setEditing(null);
+      await reorder.submit({ ids });
       meta.refresh();
     } catch (error) {
-      toast.error((error as Error)?.message ?? 'ذخیره انجام نشد');
+      toast.error((error as Error)?.message ?? 'ذخیره ترتیب انجام نشد');
     }
   };
 
@@ -105,7 +131,7 @@ export default function CashbookAccountsPage() {
             title="حساب‌ها"
             subtitle="حساب‌های بانکی، سپرده‌ها، صندوق و تنخواه"
             actions={
-              <Button className="gap-2" onClick={() => open('new')}>
+              <Button className="gap-2" onClick={() => setEditing('new')}>
                 <IconPlus className="size-4" />
                 افزودن حساب
               </Button>
@@ -154,6 +180,12 @@ export default function CashbookAccountsPage() {
                   />
                 </div>
               )}
+              <Button variant={arranging ? 'primary' : 'outline'} size="sm" className="ms-auto" onClick={() => setArranging((v) => !v)}>
+                ترتیب
+              </Button>
+              <Button variant={showAll ? 'primary' : 'outline'} size="sm" onClick={() => setShowAll((v) => !v)}>
+                نمایش همه
+              </Button>
             </div>
 
             <div className="overflow-auto">
@@ -177,6 +209,7 @@ export default function CashbookAccountsPage() {
                           <Link href={`/admin/cashbook/accounts/${a.id}`} className="font-medium text-slate-800 hover:text-brand-700">
                             {a.name}
                           </Link>
+                          {!a.active && <span className="ms-2 text-xs font-normal text-slate-400">غیرفعال</span>}
                           {(a.bankName || a.accountNumber) && (
                             <div className="mt-0.5 text-xs font-normal text-slate-400">
                               {[a.bankName, a.accountNumber].filter(Boolean).join(' · ')}
@@ -185,26 +218,72 @@ export default function CashbookAccountsPage() {
                         </div>
                       ),
                     },
-                    { key: 'type', header: 'نوع', render: (a) => ACCOUNT_TYPE_LABELS[a.type] },
                     {
-                      key: 'official',
-                      header: 'رسمی | غیررسمی',
-                      render: (a) => (
-                        <Badge tone={a.official ? 'success' : 'warning'}>{a.official ? 'رسمی' : 'غیررسمی'}</Badge>
-                      ),
+                      key: 'balance',
+                      header: 'موجودی لحظه‌ای',
+                      render: (a) => {
+                        const b = balanceOf.get(a.id);
+                        return b ? (
+                          <span dir="ltr" className="font-semibold tabular-nums text-slate-800">
+                            {formatMoney(b.balance, { withUnit: false })}
+                          </span>
+                        ) : (
+                          '—'
+                        );
+                      },
                     },
                     {
-                      key: 'active',
-                      header: 'وضعیت',
-                      render: (a) => <Badge tone={a.active ? 'success' : 'muted'}>{a.active ? 'فعال' : 'غیرفعال'}</Badge>,
+                      key: 'check',
+                      header: 'مغایرت‌گیری',
+                      render: (a) => {
+                        const last = balanceOf.get(a.id)?.last;
+                        if (!last) return <span className="text-xs text-slate-400">ثبت نشده</span>;
+                        return (
+                          <div className="flex flex-col items-start gap-1">
+                            <span className="text-xs text-slate-500">{jalaliDate(last.date)}</span>
+                            {last.difference === 0 ? (
+                              <Badge tone="success">بدون مغایرت</Badge>
+                            ) : (
+                              <Badge tone="warning">
+                                <span dir="ltr" className="tabular-nums">
+                                  {formatMoney(last.difference, { withUnit: false })}
+                                </span>
+                              </Badge>
+                            )}
+                          </div>
+                        );
+                      },
                     },
                     {
                       key: 'actions',
                       header: '',
                       render: (a) => (
-                        <Button variant="outline" size="sm" className="!px-2" onClick={() => open(a)} aria-label="ویرایش">
-                          <IconPencil className="size-4" />
-                        </Button>
+                        <div className="flex w-full items-center justify-end gap-2">
+                          {arranging && (
+                            <>
+                              <Button variant="outline" size="sm" className="!px-2" onClick={() => move(a.id, 'top')} aria-label="اول لیست" title="اول لیست">
+                                <IconArrowBarToUp className="size-4" />
+                              </Button>
+                              <Button variant="outline" size="sm" className="!px-2" onClick={() => move(a.id, 'up')} aria-label="بالاتر" title="بالاتر">
+                                <IconChevronUp className="size-4" />
+                              </Button>
+                              <Button variant="outline" size="sm" className="!px-2" onClick={() => move(a.id, 'down')} aria-label="پایین‌تر" title="پایین‌تر">
+                                <IconChevronDown className="size-4" />
+                              </Button>
+                            </>
+                          )}
+                          {a.active && (
+                            <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setChecking(a)}>
+                              <IconScale className="size-4" />
+                              ثبت موجودی
+                            </Button>
+                          )}
+                          <Link href={`/admin/cashbook/accounts/${a.id}`}>
+                            <Button variant="outline" size="sm" className="!px-2" aria-label="مشاهده" title="مشاهده">
+                              <IconEye className="size-4" />
+                            </Button>
+                          </Link>
+                        </div>
                       ),
                     },
                   ]}
@@ -214,95 +293,14 @@ export default function CashbookAccountsPage() {
           </Panel>
         </div>
 
-        <Modal isOpen={!!editing} onClose={() => setEditing(null)} className="bg-white lg:min-w-[560px]">
-          <div className="flex max-h-[90vh] min-h-0 flex-col">
-            <div className="flex shrink-0 items-center justify-between border-b border-slate-100 p-5">
-              <h3 className="text-lg font-bold text-slate-800">{editing === 'new' ? 'افزودن حساب' : 'ویرایش حساب'}</h3>
-              <Button variant="outline" className="!px-2" onClick={() => setEditing(null)}>
-                <IconX className="size-5" />
-              </Button>
-            </div>
-            <div className="min-h-0 grow space-y-4 overflow-y-auto p-5">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Input label="نام حساب" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-                <div>
-                  {label('نوع')}
-                  <Dropdown
-                    variant="outline"
-                    items={(Object.keys(ACCOUNT_TYPE_LABELS) as CashAccountType[]).map((value) => ({
-                      label: ACCOUNT_TYPE_LABELS[value],
-                      value,
-                    }))}
-                    value={form.type}
-                    onChange={(v) => {
-                      if (v) setForm({ ...form, type: v });
-                    }}
-                  />
-                </div>
-              </div>
+        <BankBalanceModal account={checking} onClose={() => setChecking(null)} onDone={balances.refresh} />
 
-              <div className="grid gap-4 sm:grid-cols-2">
-                <BankPicker value={form.bankName} onChange={(bankName) => setForm({ ...form, bankName })} />
-                <Input
-                  label="شمارهٔ حساب یا چهار رقم آخر"
-                  dir="ltr"
-                  className="text-left"
-                  value={form.accountNumber}
-                  onChange={(e) => setForm({ ...form, accountNumber: e.target.value })}
-                />
-              </div>
-
-              <Input
-                label="کد در تسمینو"
-                dir="ltr"
-                className="text-left"
-                value={form.tasminoCode}
-                onChange={(e) => setForm({ ...form, tasminoCode: e.target.value })}
-              />
-
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  {label('موجودی اول دوره (تومان)')}
-                  <CurrencyInput
-                    unit="toman"
-                    dir="ltr"
-                    className="text-left"
-                    value={form.openingBalance}
-                    onValueChange={(v) => setForm({ ...form, openingBalance: v ?? 0 })}
-                  />
-                </div>
-                <div>
-                  {label('نوع حساب از نظر مدرک')}
-                  <Dropdown
-                    variant="outline"
-                    disabled={!canSeeUnofficial}
-                    items={[
-                      { label: 'رسمی', value: true },
-                      { label: 'غیررسمی', value: false },
-                    ]}
-                    value={form.official}
-                    onChange={(v) => setForm({ ...form, official: v !== false })}
-                  />
-                </div>
-              </div>
-
-              <Input
-                label="توضیحات"
-                value={form.notes}
-                onChange={(e) => setForm({ ...form, notes: e.target.value })}
-              />
-              <ToggleSwitch label="فعال" checked={form.active} onChange={(v) => setForm({ ...form, active: v })} />
-            </div>
-            <div className="flex shrink-0 gap-3 border-t border-slate-100 p-5">
-              <Button className="flex-1" disabled={!form.name.trim() || save.isLoading} onClick={submit}>
-                ذخیره
-              </Button>
-              <Button variant="ghost" className="flex-1 bg-slate-100" onClick={() => setEditing(null)}>
-                لغو
-              </Button>
-            </div>
-          </div>
-        </Modal>
+        <AccountFormModal
+          account={editing}
+          canSeeUnofficial={canSeeUnofficial}
+          onClose={() => setEditing(null)}
+          onSaved={meta.refresh}
+        />
       </DashbaordLayout>
     </RoleProtectedRoute>
   );

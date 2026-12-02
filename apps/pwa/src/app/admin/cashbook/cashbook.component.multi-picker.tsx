@@ -2,7 +2,7 @@
 
 import { cn } from '@/libs/style/style.util.helpers';
 import { Popover, PopoverButton, PopoverPanel } from '@headlessui/react';
-import { IconCheck, IconChevronDown, IconSearch, IconX } from '@tabler/icons-react';
+import { IconCheck, IconChevronDown, IconPlus, IconSearch, IconX } from '@tabler/icons-react';
 import { ReactNode, useMemo, useState } from 'react';
 
 export interface PickerOption {
@@ -34,6 +34,8 @@ export function MultiPicker({
   groupIcon,
   single = false,
   tall = false,
+  onCreate,
+  clearable = false,
 }: {
   options: PickerOption[];
   value: number[];
@@ -46,6 +48,10 @@ export function MultiPicker({
   single?: boolean;
   /** Same height as a form field. */
   tall?: boolean;
+  /** Offers «add “text”» when nothing in the list matches what was typed. */
+  onCreate?: (text: string) => void;
+  /** In single mode, lets the choice be taken back. */
+  clearable?: boolean;
 }) {
   const [query, setQuery] = useState('');
   const term = norm(query);
@@ -106,19 +112,36 @@ export function MultiPicker({
             autoFocus
             value={query}
             onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+              e.preventDefault();
+              const typed = query.trim();
+              if (!typed) return;
+              // The name already in the list wins; otherwise Enter adds what was typed.
+              const exact = options.find((o) => norm(o.label) === term);
+              if (exact) {
+                toggle(exact.id, close);
+              } else if (onCreate) {
+                onCreate(typed);
+                setQuery('');
+                close();
+              } else if (single && groups[0]?.[1][0]) {
+                toggle(groups[0][1][0].id, close);
+              }
+            }}
             placeholder={searchPlaceholder}
             className="h-9 w-full rounded-lg bg-slate-50 ps-9 pe-3 text-sm text-slate-700 placeholder:text-slate-400 focus:outline-none"
           />
         </div>
 
-        {!single && chosen.length > 0 && (
+        {(!single || clearable) && chosen.length > 0 && (
           <button
             type="button"
             onClick={() => onChange([])}
             className="flex shrink-0 items-center gap-1.5 border-b border-slate-100 px-4 py-2 text-xs text-slate-500 hover:bg-slate-50"
           >
             <IconX className="size-3.5" />
-            برداشتن همهٔ انتخاب‌ها
+            {single ? 'برداشتن انتخاب' : 'برداشتن همهٔ انتخاب‌ها'}
           </button>
         )}
 
@@ -163,7 +186,21 @@ export function MultiPicker({
               })}
             </div>
           ))}
-          {!groups.length && <div className="px-3 py-2 text-sm text-slate-400">موردی پیدا نشد</div>}
+          {onCreate && query.trim() && !options.some((o) => norm(o.label) === term) && (
+            <button
+              type="button"
+              onClick={() => {
+                onCreate(query.trim());
+                setQuery('');
+                close();
+              }}
+              className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-start text-sm font-medium text-brand-700 hover:bg-brand-50"
+            >
+              <IconPlus className="size-4 shrink-0" />
+              <span className="min-w-0 flex-1 truncate">افزودن «{query.trim()}»</span>
+            </button>
+          )}
+          {!groups.length && !(onCreate && query.trim()) && <div className="px-3 py-2 text-sm text-slate-400">موردی پیدا نشد</div>}
         </div>
         </>
         )}

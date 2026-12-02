@@ -1,11 +1,17 @@
 'use client';
 
-import { Button, CurrencyInput, Dropdown, Input, Modal, ToggleSwitch } from '@/ui/atoms';
+import { Button, CurrencyInput, Dropdown, Input, Modal } from '@/ui/atoms';
 import { DatePickerField } from '@/ui/molecules/date-picker-field';
 import { IconX } from '@tabler/icons-react';
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'react-toastify';
-import { useCashMeta, useCreateCashTransaction, useUpdateCashTransaction } from './cashbook.api';
+import {
+  useCashMeta,
+  useCreateCashTransaction,
+  useUpdateCashTransaction,
+  useUploadCashAttachment,
+} from './cashbook.api';
+import { AttachButton, DROP_HINT, FileDropZone, Thumb, TransactionAttachments } from './cashbook.component.attachments';
 import { CategoryPicker } from './cashbook.component.category-picker';
 import { MultiPicker } from './cashbook.component.multi-picker';
 import { KIND_LABELS, MONTH_NAMES } from './cashbook.constants';
@@ -32,7 +38,8 @@ export function TransactionForm({
   const { data: meta } = useCashMeta();
   const create = useCreateCashTransaction();
   const update = useUpdateCashTransaction();
-  const saving = create.isLoading || update.isLoading;
+  const uploadFile = useUploadCashAttachment();
+  const saving = create.isLoading || update.isLoading || uploadFile.isLoading;
 
   const [kind, setKind] = useState<CashKind>(initialKind);
   const [date, setDate] = useState(new Date());
@@ -44,7 +51,7 @@ export function TransactionForm({
   const [counterpartyName, setCounterpartyName] = useState('');
   const [description, setDescription] = useState('');
   const [reference, setReference] = useState('');
-  const [official, setOfficial] = useState(true);
+  const [pending, setPending] = useState<File[]>([]);
   const [tagIds, setTagIds] = useState<number[]>([]);
   const [periodMonth, setPeriodMonth] = useState<number | null>(null);
 
@@ -61,7 +68,6 @@ export function TransactionForm({
       setCounterpartyName('');
       setDescription(editing.description ?? '');
       setReference(editing.reference ?? '');
-      setOfficial(editing.official);
       setTagIds(editing.tags.map((t) => t.id));
       setPeriodMonth(editing.periodMonth);
     } else {
@@ -72,14 +78,23 @@ export function TransactionForm({
 
   const accounts = useMemo(() => meta?.accounts.filter((a) => a.active) ?? [], [meta]);
   const accountOptions = useMemo(
-    () => accounts.map((a) => ({ id: a.id, label: a.name, keywords: a.bankName ?? '' })),
+    () =>
+      accounts.map((a) => ({
+        id: a.id,
+        label: a.name,
+        keywords: a.bankName ?? '',
+      })),
     [accounts],
   );
   const categories = useMemo(
     () => meta?.categories.filter((c) => c.active && c.direction === kind) ?? [],
     [meta, kind],
   );
-  const counterparties = useMemo(() => meta?.counterparties.filter((c) => c.active) ?? [], [meta]);
+  const counterpartyOptions = useMemo(() => {
+    const list = (meta?.counterparties ?? []).filter((c) => c.active).map((c) => ({ id: c.id, label: c.name }));
+    // A person typed in but not saved yet shows as the current choice.
+    return counterpartyName ? [{ id: -1, label: counterpartyName }, ...list] : list;
+  }, [meta, counterpartyName]);
   const tags = useMemo(() => meta?.tags.filter((t) => t.active) ?? [], [meta]);
 
   const reset = () => {
@@ -91,13 +106,11 @@ export function TransactionForm({
     setReference('');
     setTagIds([]);
     setPeriodMonth(null);
+    setPending([]);
   };
 
   const transfer = kind === 'transfer';
-  const canSave =
-    !!amount &&
-    !!accountId &&
-    (transfer ? !!toAccountId && toAccountId !== accountId : !!categoryId);
+  const canSave = !!amount && !!accountId && (transfer ? !!toAccountId && toAccountId !== accountId : !!categoryId);
 
   const save = async () => {
     if (!canSave || !amount || !accountId) return;
@@ -114,11 +127,20 @@ export function TransactionForm({
         periodMonth: periodMonth ?? undefined,
         description: description.trim() || undefined,
         reference: reference.trim() || undefined,
-        official,
+        // A transaction on an unofficial account is itself unofficial.
+        official: accounts.find((a) => a.id === accountId)?.official ?? editing?.official ?? true,
         tagIds,
       };
+      let savedId = editing?.id;
       if (editing) await update.submit({ id: editing.id, body });
-      else await create.submit(body);
+      else savedId = ((await create.submit(body)) as CashTransaction | undefined)?.id;
+      if (savedId && pending.length) {
+        try {
+          for (const file of pending) await uploadFile.submit({ id: savedId, file });
+        } catch (error) {
+          toast.error((error as Error)?.message ?? 'ثبت شد، اما بارگذاری ضمیمه انجام نشد');
+        }
+      }
       toast.success(editing ? 'ذخیره شد' : 'ثبت شد');
       if (!editing) reset();
       onSaved();
@@ -128,12 +150,10 @@ export function TransactionForm({
     }
   };
 
-  const label = (text: string) => (
-    <label className="mb-2 block font-medium text-slate-700">{text}</label>
-  );
+  const label = (text: string) => <label className="mb-2 block font-medium text-slate-700">{text}</label>;
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} className="bg-white lg:min-w-[520px]">
+    <Modal isOpen={isOpen} onClose={onClose} className="bg-white lg:min-w-[680px]">
       <div className="flex max-h-[90vh] min-h-0 flex-col">
         <div className="flex shrink-0 items-center justify-between border-b border-slate-100 p-5">
           <h3 className="text-lg font-bold text-slate-800">{editing ? 'ویرایش تراکنش' : 'ثبت تراکنش'}</h3>
@@ -161,86 +181,105 @@ export function TransactionForm({
             ))}
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
+          <div className="flex flex-wrap items-start gap-4">
+            {!transfer && (
+              <div className="min-w-48 flex-1">
+                {label('طرف حساب')}
+                <MultiPicker
+                  single
+                  tall
+                  clearable
+                  placeholder="جستجو یا افزودن طرف حساب"
+                  searchPlaceholder="نام را بنویسید"
+                  options={counterpartyOptions}
+                  value={counterpartyId ? [counterpartyId] : counterpartyName ? [-1] : []}
+                  onChange={([id]) => {
+                    if (id === -1) return;
+                    setCounterpartyId(id ?? null);
+                    setCounterpartyName('');
+                  }}
+                  onCreate={(name) => {
+                    setCounterpartyId(null);
+                    setCounterpartyName(name);
+                  }}
+                />
+              </div>
+            )}
+            <div className={transfer ? 'w-full sm:w-60' : 'w-60 shrink-0'}>
               {label('مبلغ (تومان)')}
               <CurrencyInput unit="toman" value={amount} onValueChange={setAmount} dir="ltr" className="text-left" />
             </div>
-            <div>
-              {label('تاریخ')}
-              <DatePickerField label="تاریخ" hideLabel value={date} onSelect={setDate} className="w-full justify-center gap-2" />
-            </div>
           </div>
 
-          <div className={transfer ? 'grid gap-4 sm:grid-cols-2' : ''}>
+          <div className="grid gap-4 sm:grid-cols-2">
             <div>
               {label(transfer ? 'از حساب' : kind === 'in' ? 'واریز به حساب' : 'پرداخت از حساب')}
-              <MultiPicker single tall placeholder="انتخاب حساب" searchPlaceholder="جستجوی حساب" options={accountOptions} value={accountId ? [accountId] : []} onChange={([id]) => setAccountId(id ?? null)} />
+              <MultiPicker
+                single
+                tall
+                placeholder="انتخاب حساب"
+                searchPlaceholder="جستجوی حساب"
+                options={accountOptions}
+                value={accountId ? [accountId] : []}
+                onChange={([id]) => setAccountId(id ?? null)}
+              />
             </div>
-            {transfer && (
+            {transfer ? (
               <div>
                 {label('به حساب')}
-                <MultiPicker single tall placeholder="انتخاب حساب" searchPlaceholder="جستجوی حساب" options={accountOptions.filter((o) => o.id !== accountId)} value={toAccountId ? [toAccountId] : []} onChange={([id]) => setToAccountId(id ?? null)} />
+                <MultiPicker
+                  single
+                  tall
+                  placeholder="انتخاب حساب"
+                  searchPlaceholder="جستجوی حساب"
+                  options={accountOptions.filter((o) => o.id !== accountId)}
+                  value={toAccountId ? [toAccountId] : []}
+                  onChange={([id]) => setToAccountId(id ?? null)}
+                />
               </div>
-            )}
-          </div>
-
-          {!transfer && (
-            <>
+            ) : (
               <div>
                 {label('سرفصل')}
                 <CategoryPicker categories={categories} value={categoryId} onChange={setCategoryId} />
               </div>
-              <div>
-                {label('طرف حساب')}
-                <Dropdown
-                  items={[
-                    { label: 'بدون طرف حساب', value: null },
-                    ...counterparties.map((c) => ({ label: c.name, value: c.id })),
-                  ]}
-                  value={counterpartyId}
-                  onChange={setCounterpartyId}
-                  placeholder="انتخاب از فهرست"
-                  variant="outline"
-                />
-                {!counterpartyId && (
-                  <Input
-                    className="mt-2"
-                    placeholder="یا نام طرف حساب جدید را بنویسید"
-                    value={counterpartyName}
-                    onChange={(e) => setCounterpartyName(e.target.value)}
-                  />
-                )}
-              </div>
-            </>
-          )}
+            )}
+          </div>
 
-          <Input
-            label="شرح"
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-          />
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Input
-              label="شماره پیگیری / فاکتور"
-              dir="ltr"
-              className="text-left"
-              value={reference}
-              onChange={(e) => setReference(e.target.value)}
-            />
+          <div className="grid items-start gap-4 sm:grid-cols-3">
+            <div>
+              {label('شماره پیگیری / فاکتور')}
+              <Input dir="ltr" className="text-left" value={reference} onChange={(e) => setReference(e.target.value)} />
+            </div>
+            <div>
+              {label('تاریخ')}
+              <DatePickerField
+                label="تاریخ"
+                hideLabel
+                value={date}
+                onSelect={setDate}
+                className="w-full justify-center gap-2"
+              />
+            </div>
             <div>
               {label('مربوط به ماه')}
               <Dropdown
                 items={[
                   { label: 'همان ماه تاریخ', value: null },
-                  ...MONTH_NAMES.map((name, i) => ({ label: name, value: i + 1 })),
+                  ...MONTH_NAMES.map((name, i) => ({
+                    label: name,
+                    value: i + 1,
+                  })),
                 ]}
                 value={periodMonth}
                 onChange={setPeriodMonth}
                 variant="outline"
               />
             </div>
+          </div>
+
+          <div>
+            {label('شرح')}
+            <Input value={description} onChange={(e) => setDescription(e.target.value)} />
           </div>
 
           {tags.length > 0 && (
@@ -253,13 +292,9 @@ export function TransactionForm({
                     <button
                       key={tag.id}
                       type="button"
-                      onClick={() =>
-                        setTagIds(on ? tagIds.filter((id) => id !== tag.id) : [...tagIds, tag.id])
-                      }
+                      onClick={() => setTagIds(on ? tagIds.filter((id) => id !== tag.id) : [...tagIds, tag.id])}
                       className={`rounded-full border px-3 py-1 text-sm transition ${
-                        on
-                          ? 'border-brand-600 bg-brand-50 text-brand-700'
-                          : 'border-slate-200 text-slate-500'
+                        on ? 'border-brand-600 bg-brand-50 text-brand-700' : 'border-slate-200 text-slate-500'
                       }`}
                     >
                       {tag.name}
@@ -270,21 +305,48 @@ export function TransactionForm({
             </div>
           )}
 
-          {meta?.canSeeUnofficial && (
-            <ToggleSwitch
-              label="تراکنش رسمی (دارای مدرک)"
-              checked={official}
-              onChange={setOfficial}
-            />
+          {editing ? (
+            <TransactionAttachments transactionId={editing.id} />
+          ) : (
+            <FileDropZone
+              onFiles={(files) => setPending((prev) => [...prev, ...files])}
+              className="rounded-xl border border-slate-100"
+            >
+              <div className="flex items-center justify-between gap-2 px-4 py-2">
+                <span className="text-xs text-slate-400">
+                  ضمیمه‌ها
+                  {pending.length ? ` (${pending.length.toLocaleString('fa-IR')})` : ''}
+                </span>
+                <AttachButton onFiles={(files) => setPending((prev) => [...prev, ...files])} />
+              </div>
+              {pending.length > 0 && (
+                <ul className="divide-y divide-slate-100 border-t border-slate-100">
+                  {pending.map((file, i) => (
+                    <li key={`${file.name}-${i}`} className="flex items-center gap-3 px-4 py-2 text-sm">
+                      <Thumb file={file} mime={file.type} />
+                      <span className="min-w-0 flex-1 truncate text-slate-700">{file.name}</span>
+                      <button
+                        type="button"
+                        aria-label="برداشتن"
+                        className="text-slate-400 hover:text-rose-500"
+                        onClick={() => setPending((prev) => prev.filter((_, j) => j !== i))}
+                      >
+                        <IconX className="size-4" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {pending.length === 0 && (
+                <div className="border-t border-slate-100 px-4 py-3 text-sm text-slate-400">{DROP_HINT}</div>
+              )}
+            </FileDropZone>
           )}
         </div>
 
-        <div className="flex shrink-0 gap-3 border-t border-slate-100 p-5">
-          <Button className="flex-1" disabled={!canSave || saving} onClick={save}>
+        <div className="flex shrink-0 justify-end border-t border-slate-100 px-5 py-3">
+          <Button className="w-full" disabled={!canSave || saving} onClick={save}>
             {saving ? 'در حال ذخیره...' : editing ? 'ذخیره' : 'ثبت'}
-          </Button>
-          <Button variant="ghost" className="flex-1 bg-slate-100" onClick={onClose}>
-            لغو
           </Button>
         </div>
       </div>

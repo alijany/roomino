@@ -11,16 +11,14 @@ import { toast } from 'react-toastify';
 import {
   useCashMeta,
   useSaveCashCategory,
-  useSaveCashCounterparty,
   useSaveCashTag,
 } from '../cashbook.api';
-import { COUNTERPARTY_KIND_LABELS, FLOW_CLASS_LABELS } from '../cashbook.constants';
-import { CashCounterpartyKind, CashFlowClass } from '../cashbook.types';
+import { FLOW_CLASS_LABELS } from '../cashbook.constants';
+import { CashFlowClass } from '../cashbook.types';
 
-type Tab = 'categories' | 'counterparties' | 'tags';
+type Tab = 'categories' | 'tags';
 const TABS: Array<{ id: Tab; label: string }> = [
   { id: 'categories', label: 'سرفصل‌ها' },
-  { id: 'counterparties', label: 'طرف‌حساب‌ها' },
   { id: 'tags', label: 'برچسب‌ها' },
 ];
 
@@ -28,7 +26,6 @@ export default function CashbookSettingsPage() {
   const meta = useCashMeta();
   const [tab, setTab] = useState<Tab>('categories');
   const saveCategory = useSaveCashCategory();
-  const saveCounterparty = useSaveCashCounterparty();
   const saveTag = useSaveCashTag();
 
   // add-forms
@@ -37,7 +34,6 @@ export default function CashbookSettingsPage() {
   const [groupName, setGroupName] = useState('');
   const [direction, setDirection] = useState<'in' | 'out'>('out');
   const [flowClass, setFlowClass] = useState<CashFlowClass>('operating');
-  const [kind, setKind] = useState<CashCounterpartyKind>('person');
   const [filter, setFilter] = useState('');
 
   const run = async (action: () => Promise<unknown>, done: () => void) => {
@@ -154,45 +150,6 @@ export default function CashbookSettingsPage() {
                             />
                           </div>
                         ))}
-                    </div>
-                  </div>
-                )}
-
-                {tab === 'counterparties' && (
-                  <div className="space-y-3">
-                    <div className="grid gap-2 rounded-xl border border-dashed border-slate-300 p-3 sm:grid-cols-4">
-                      <Input containerClassName="sm:col-span-2" placeholder="نام طرف حساب" value={name} onChange={(e) => setName(e.target.value)} />
-                      <Dropdown
-                        variant="outline"
-                        items={(Object.keys(COUNTERPARTY_KIND_LABELS) as CashCounterpartyKind[]).map((v) => ({ label: COUNTERPARTY_KIND_LABELS[v], value: v }))}
-                        value={kind}
-                        onChange={(v) => { if (v) setKind(v); }}
-                      />
-                      <Button
-                        disabled={!name.trim()}
-                        onClick={() => run(() => saveCounterparty.submit({ name: name.trim(), kind }), () => setName(''))}
-                      >
-                        افزودن
-                      </Button>
-                    </div>
-                    <div className="divide-y divide-slate-100">
-                      {meta.data?.counterparties
-                        .filter((c) => match(c.name))
-                        .map((c) => (
-                          <div key={c.id} className="flex items-center gap-3 py-2">
-                            <div className="min-w-0 flex-1 font-medium text-slate-800">{c.name}</div>
-                            <Badge tone="neutral">{COUNTERPARTY_KIND_LABELS[c.kind]}</Badge>
-                            <ToggleSwitch
-                              size="sm"
-                              checked={c.active}
-                              aria-label="فعال"
-                              onChange={(active) => run(() => saveCounterparty.submit({ id: c.id, active }), () => undefined)}
-                            />
-                          </div>
-                        ))}
-                      {!meta.data?.counterparties.length && (
-                        <p className="py-6 text-center text-sm text-slate-400">طرف حسابی ثبت نشده است.</p>
-                      )}
                     </div>
                   </div>
                 )}

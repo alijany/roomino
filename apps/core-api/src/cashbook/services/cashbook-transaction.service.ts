@@ -16,7 +16,10 @@ import {
 import { CashAccountEntity } from '../entities/cash-account.entity';
 import { CashCategoryEntity } from '../entities/cash-category.entity';
 import { CashCounterpartyEntity } from '../entities/cash-counterparty.entity';
+import { normalizeName } from '../utils/cashbook-name.util';
 import { CashTagEntity } from '../entities/cash-tag.entity';
+import { CashReconciliationEntity } from '../entities/cash-reconciliation.entity';
+import { CashTransactionLineEntity } from '../entities/cash-transaction-line.entity';
 import { CashTransactionEntity } from '../entities/cash-transaction.entity';
 
 /** Flat view of a transaction — what the API returns, no entity graph. */
@@ -49,6 +52,7 @@ export function toTransactionView(t: CashTransactionEntity) {
     tags: t.tags.isInitialized()
       ? t.tags.getItems().map((tag) => ({ id: tag.id, name: tag.name }))
       : [],
+    fromTasmino: !!t.importKey?.startsWith('tasmino:'),
     voided: t.voided,
     voidReason: t.voidReason ?? null,
     created_at: t.created_at,
@@ -278,6 +282,30 @@ export class CashbookTransactionService {
     return toTransactionView(tx);
   }
 
+  /** The payments inside a batch brought in from the Tasmino panel. */
+  async lines(id: number, canSeeUnofficial: boolean) {
+    const tx = await this.em.findOne(CashTransactionEntity, { id });
+    if (!tx || (!tx.official && !canSeeUnofficial)) {
+      throw new NotFoundException('تراکنش یافت نشد');
+    }
+    const rows = await this.em.find(
+      CashTransactionLineEntity,
+      { transaction: id },
+      { orderBy: { id: 'ASC' } },
+    );
+    return {
+      items: rows.map((l) => ({
+        id: l.id,
+        sourceId: l.sourceId.replace('tasmino:', ''),
+        payee: l.payee ?? null,
+        amount: Number(l.amount),
+        note: l.note ?? null,
+        operator: l.operator ?? null,
+        createdAt: l.sourceCreatedAt ?? null,
+      })),
+    };
+  }
+
   /** Balance of every account today: opening balance plus everything that moved. */
   async balances(canSeeUnofficial: boolean) {
     const accounts = await this.em.find(
@@ -300,16 +328,55 @@ export class CashbookTransactionService {
       }
     }
 
-    return accounts.map((account) => ({
-      id: account.id,
-      name: account.name,
-      type: account.type,
-      bankName: account.bankName ?? null,
-      active: account.active,
-      official: account.official,
-      openingBalance: Number(account.openingBalance),
-      balance: Number(account.openingBalance) + (delta.get(account.id) ?? 0),
-    }));
+    // Latest bank check per account, compared with the ledger as it stands now.
+    const checks = await this.em.find(
+      CashReconciliationEntity,
+      {},
+      { orderBy: { date: 'DESC' } },
+    );
+    const lastCheck = new Map<number, CashReconciliationEntity>();
+    for (const check of checks) {
+      if (!lastCheck.has(check.account.id))
+        lastCheck.set(check.account.id, check);
+    }
+    const bookOn = (accountId: number, opening: number, date: string) => {
+      let sum = opening;
+      for (const tx of rows) {
+        if (tx.date > date) continue;
+        const amount = Number(tx.amount);
+        if (tx.account.id === accountId) {
+          sum += tx.kind === CashKind.IN ? amount : -amount;
+        }
+        if (tx.kind === CashKind.TRANSFER && tx.toAccount?.id === accountId) {
+          sum += amount;
+        }
+      }
+      return sum;
+    };
+
+    return accounts.map((account) => {
+      const check = lastCheck.get(account.id);
+      const last = check
+        ? {
+            date: check.date,
+            bankBalance: Number(check.bankBalance),
+            difference:
+              Number(check.bankBalance) -
+              bookOn(account.id, Number(account.openingBalance), check.date),
+          }
+        : null;
+      return {
+        last,
+        id: account.id,
+        name: account.name,
+        type: account.type,
+        bankName: account.bankName ?? null,
+        active: account.active,
+        official: account.official,
+        openingBalance: Number(account.openingBalance),
+        balance: Number(account.openingBalance) + (delta.get(account.id) ?? 0),
+      };
+    });
   }
 
   private async activeAccount(id: number, canSeeUnofficial: boolean) {
@@ -334,7 +401,10 @@ export class CashbookTransactionService {
     }
     const name = dto.counterpartyName?.trim();
     if (!name) return undefined;
-    const existing = await this.em.findOne(CashCounterpartyEntity, { name });
+    const key = normalizeName(name);
+    const existing = (await this.em.find(CashCounterpartyEntity, {})).find(
+      (c) => normalizeName(c.name) === key,
+    );
     if (existing) return existing;
     const created = this.em.create(CashCounterpartyEntity, { name });
     this.em.persist(created);

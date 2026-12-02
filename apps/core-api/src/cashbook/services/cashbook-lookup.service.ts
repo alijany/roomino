@@ -22,6 +22,7 @@ import {
 import { ACCOUNT_CATALOG } from '../cashbook.accounts.catalog';
 import { CashAccountEntity } from '../entities/cash-account.entity';
 import { CashCategoryEntity } from '../entities/cash-category.entity';
+import { normalizeName } from '../utils/cashbook-name.util';
 import { CashCounterpartyEntity } from '../entities/cash-counterparty.entity';
 import { CashTagEntity } from '../entities/cash-tag.entity';
 import { CashTransactionEntity } from '../entities/cash-transaction.entity';
@@ -40,7 +41,22 @@ export class CashbookLookupService implements OnApplicationBootstrap {
   async onApplicationBootstrap() {
     const em = this.em.fork();
 
-    if ((await em.count(CashCategoryEntity)) === 0) {
+    const categoryCount = await em.count(CashCategoryEntity);
+    if (categoryCount > 0) {
+      const have = new Set(
+        (await em.find(CashCategoryEntity, {})).map((c) => c.code),
+      );
+      const later = CATALOG.filter((c) => c.addedLater && !have.has(c.code));
+      later.forEach((item, index) =>
+        em.persist(
+          em.create(CashCategoryEntity, {
+            ...item,
+            sortOrder: categoryCount + index,
+          }),
+        ),
+      );
+      if (later.length) await em.flush();
+    } else {
       CATALOG.forEach((item, index) =>
         em.persist(
           em.create(CashCategoryEntity, { ...item, sortOrder: index }),
@@ -71,7 +87,7 @@ export class CashbookLookupService implements OnApplicationBootstrap {
       this.em.find(
         CashAccountEntity,
         canSeeUnofficial ? {} : { official: true },
-        { orderBy: { name: 'ASC' } },
+        { orderBy: { sortOrder: 'ASC', name: 'ASC' } },
       ),
       this.em.find(
         CashCategoryEntity,
@@ -90,9 +106,39 @@ export class CashbookLookupService implements OnApplicationBootstrap {
     if (dto.official === false && !canSeeUnofficial) {
       throw new ForbiddenException('ساخت حساب غیررسمی برای شما مجاز نیست');
     }
-    const account = this.em.create(CashAccountEntity, { ...dto });
+    const last = await this.em.findOne(
+      CashAccountEntity,
+      {},
+      { orderBy: { sortOrder: 'DESC' } },
+    );
+    const account = this.em.create(CashAccountEntity, {
+      ...dto,
+      sortOrder: (last?.sortOrder ?? 0) + 1,
+    });
     await this.em.persistAndFlush(account);
     return account;
+  }
+
+  /** Saves the order the finance team arranged: the first id is the busiest account. */
+  async reorderAccounts(ids: number[], canSeeUnofficial: boolean) {
+    const accounts = await this.em.find(
+      CashAccountEntity,
+      canSeeUnofficial ? {} : { official: true },
+    );
+    const byId = new Map(accounts.map((a) => [a.id, a]));
+    const listed = ids.filter((id) => byId.has(id));
+    const rest = accounts
+      .filter((a) => !listed.includes(a.id))
+      .sort(
+        (a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name),
+      );
+    [...listed.map((id) => byId.get(id)!), ...rest].forEach(
+      (account, index) => {
+        account.sortOrder = index + 1;
+      },
+    );
+    await this.em.flush();
+    return { ok: true };
   }
 
   async updateAccount(
@@ -134,19 +180,35 @@ export class CashbookLookupService implements OnApplicationBootstrap {
 
   // --- counterparties --------------------------------------------------------
 
-  async createCounterparty(dto: CreateCashCounterpartyDto) {
+  async createCounterparty(
+    dto: CreateCashCounterpartyDto,
+    canSeeUnofficial: boolean,
+  ) {
+    if (dto.official === false && !canSeeUnofficial) {
+      throw new ForbiddenException('ثبت طرف‌حساب غیررسمی برای شما مجاز نیست');
+    }
     const name = dto.name.trim();
-    const existing = await this.em.findOne(CashCounterpartyEntity, { name });
+    const key = normalizeName(name);
+    const existing = (await this.em.find(CashCounterpartyEntity, {})).find(
+      (c) => normalizeName(c.name) === key,
+    );
     if (existing) return existing;
     const counterparty = this.em.create(CashCounterpartyEntity, {
       ...dto,
       name,
-    });
+    } as never);
     await this.em.persistAndFlush(counterparty);
     return counterparty;
   }
 
-  async updateCounterparty(id: number, dto: UpdateCashCounterpartyDto) {
+  async updateCounterparty(
+    id: number,
+    dto: UpdateCashCounterpartyDto,
+    canSeeUnofficial: boolean,
+  ) {
+    if (dto.official === false && !canSeeUnofficial) {
+      throw new ForbiddenException('تغییر نوع طرف‌حساب برای شما مجاز نیست');
+    }
     const counterparty = await this.em.findOne(CashCounterpartyEntity, { id });
     if (!counterparty) throw new NotFoundException('طرف‌حساب یافت نشد');
     this.em.assign(counterparty, dto);

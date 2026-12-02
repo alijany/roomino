@@ -11,6 +11,7 @@ import {
   Matches,
   MaxLength,
   Min,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import {
@@ -19,6 +20,16 @@ import {
   CashFlowClass,
   CashKind,
 } from '../cashbook.constants';
+
+/** Removes spaces and dashes; an empty box becomes null so it can be cleared. */
+const compact =
+  (upper = false) =>
+  ({ value }: { value: unknown }) => {
+    if (typeof value !== 'string') return value;
+    const text = value.replace(/[\s-]/g, '');
+    if (!text) return null;
+    return upper ? text.toUpperCase() : text;
+  };
 
 const toBool = ({ value }: { value: unknown }) =>
   value === true || value === 'true';
@@ -43,6 +54,13 @@ export class CreateCashAccountDto {
 
 export class UpdateCashAccountDto extends CreateCashAccountDto {
   @IsOptional() @IsString() @IsNotEmpty() @MaxLength(150) name: string;
+}
+
+export class ReorderCashAccountsDto {
+  @IsArray()
+  @ArrayMaxSize(500)
+  @IsInt({ each: true })
+  ids: number[];
 }
 
 export class CreateCashCategoryDto {
@@ -82,7 +100,26 @@ export class CreateCashCounterpartyDto {
   name: string;
 
   @IsOptional() @IsEnum(CashCounterpartyKind) kind?: CashCounterpartyKind;
+  @IsOptional() @IsString() @MaxLength(100) bankName?: string;
+  @IsOptional() @IsString() @MaxLength(150) accountHolder?: string;
+
+  /** Spaces and dashes are dropped; an empty box clears it. */
+  @IsOptional()
+  @Transform(compact(true))
+  @ValidateIf((_, v) => v !== null)
+  @Matches(/^IR\d{24}$/, { message: 'شمارهٔ شبا باید IR و ۲۴ رقم باشد' })
+  sheba?: string | null;
+
+  @IsOptional()
+  @Transform(compact())
+  @ValidateIf((_, v) => v !== null)
+  @Matches(/^\d{16}$/, { message: 'شمارهٔ کارت باید ۱۶ رقم باشد' })
+  cardNumber?: string | null;
+
+  @IsOptional() @IsString() @MaxLength(20) phone?: string;
+  @IsOptional() @IsString() @MaxLength(20) nationalId?: string;
   @IsOptional() @IsString() @MaxLength(500) notes?: string;
+  @IsOptional() @IsBoolean() official?: boolean;
   @IsOptional() @IsBoolean() active?: boolean;
 }
 

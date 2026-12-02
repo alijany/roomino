@@ -12,6 +12,8 @@ export interface CatalogCategory {
   groupName: string;
   direction: CashKind;
   flowClass: CashFlowClass;
+  /** Added after the first release: existing installs get it at boot. */
+  addedLater?: boolean;
 }
 
 /**
@@ -202,6 +204,14 @@ export const CATALOG: CatalogCategory[] = [
     groupName: 'اداری و مالی',
     direction: O,
     flowClass: OP,
+  },
+  {
+    code: '260',
+    name: 'تسویه با ناشرین',
+    groupName: 'تسویه با ناشرین',
+    direction: O,
+    flowClass: OP,
+    addedLater: true,
   },
   {
     code: '241',

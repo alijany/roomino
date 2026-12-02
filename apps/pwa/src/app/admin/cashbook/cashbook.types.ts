@@ -31,7 +31,14 @@ export interface CashCounterparty {
   id: number;
   name: string;
   kind: CashCounterpartyKind;
+  bankName?: string | null;
+  accountHolder?: string | null;
+  sheba?: string | null;
+  cardNumber?: string | null;
+  phone?: string | null;
+  nationalId?: string | null;
   notes?: string | null;
+  official: boolean;
   active: boolean;
 }
 
@@ -63,6 +70,7 @@ export interface CashTransaction {
   description: string | null;
   reference: string | null;
   official: boolean;
+  fromTasmino?: boolean;
   tags: Array<{ id: number; name: string }>;
   voided: boolean;
   voidReason: string | null;
@@ -81,6 +89,7 @@ export interface CashTransactionFilters {
   to?: string;
   kind?: CashKind;
   accountIds?: number[];
+  counterpartyId?: number;
   categoryIds?: number[];
   tagId?: number;
   text?: string;
@@ -115,6 +124,7 @@ export interface CashBalance {
   official: boolean;
   openingBalance: number;
   balance: number;
+  last: { date: string; bankBalance: number; difference: number } | null;
 }
 
 export interface ReportRow {
@@ -204,4 +214,46 @@ export interface CashDaily {
   closing: number;
   days: CashDailyRow[];
   last: { id: number; date: string; bankBalance: number; bookBalance: number; difference: number } | null;
+}
+
+// --- Tasmino import ------------------------------------------------------------
+
+export interface TasminoBatch {
+  account: string;
+  reference: string;
+  kind: 'withdraw' | 'deposit';
+  official: boolean;
+  count: number;
+  totalRial: number;
+  status: 'new' | 'extended';
+}
+
+export interface TasminoImportResult {
+  dryRun: boolean;
+  rows: number;
+  imported: number;
+  skipped: number;
+  problems: Array<{ row: number; message: string }>;
+  totalRial: number;
+  batches: TasminoBatch[];
+}
+
+export interface CashTransactionLine {
+  id: number;
+  sourceId: string;
+  payee: string | null;
+  amount: number;
+  note: string | null;
+  operator: string | null;
+  createdAt: string | null;
+}
+
+export interface CashAttachment {
+  id: number;
+  filename: string;
+  mimeType: string;
+  sizeBytes: number;
+  createdAt: string;
+  /** A signed link that stops working after a few minutes. */
+  url: string | null;
 }

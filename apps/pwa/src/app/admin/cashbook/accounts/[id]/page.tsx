@@ -11,6 +11,7 @@ import { DatePickerField } from '@/ui/molecules/date-picker-field';
 import {
   IconArrowRight,
   IconBuildingBank,
+  IconPencil,
   IconChevronLeft,
   IconChevronRight,
   IconScale,
@@ -22,7 +23,15 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import { toast } from 'react-toastify';
-import { useCashAccountDaily, useReconcileCashAccount, useRemoveCashReconciliation } from '../../cashbook.api';
+import {
+  useCashAccountDaily,
+  useCashMeta,
+  useCashTransactions,
+  useCreateCashTransaction,
+  useReconcileCashAccount,
+  useRemoveCashReconciliation,
+} from '../../cashbook.api';
+import { AccountFormModal } from '../../cashbook.component.account-form';
 import { ACCOUNT_TYPE_LABELS } from '../../cashbook.constants';
 import { CashDailyRow } from '../../cashbook.types';
 import { fromApiDate, jalaliDate, toApiDate } from '../../cashbook.util';
@@ -63,12 +72,44 @@ function Check({ row }: { row: CashDailyRow }) {
 export default function CashbookAccountPage() {
   const { id } = useParams<{ id: string }>();
   const accountId = Number(id);
+  const [mode, setMode] = useState<'month' | 'range'>('month');
   const [month, setMonth] = useState(new Date());
-  const from = toApiDate(startOfMonth(month));
-  const to = toApiDate(endOfMonth(month));
+  const [rangeFrom, setRangeFrom] = useState(() => startOfMonth(new Date()));
+  const [rangeTo, setRangeTo] = useState(() => endOfMonth(new Date()));
+  const from = toApiDate(mode === 'month' ? startOfMonth(month) : rangeFrom);
+  const to = toApiDate(mode === 'month' ? endOfMonth(month) : rangeTo);
+  const goToMonth = (next: Date) => {
+    setMonth(next);
+    setRangeFrom(startOfMonth(next));
+    setRangeTo(endOfMonth(next));
+  };
+  const pickFrom = (date: Date) => {
+    setRangeFrom(date);
+    if (date > rangeTo) setRangeTo(date);
+  };
+  const pickTo = (date: Date) => {
+    setRangeTo(date);
+    if (date < rangeFrom) setRangeFrom(date);
+  };
   const daily = useCashAccountDaily(accountId, from, to);
   const reconcile = useReconcileCashAccount(accountId);
   const remove = useRemoveCashReconciliation(accountId);
+  const meta = useCashMeta();
+  const [editingAccount, setEditingAccount] = useState(false);
+  const fullAccount = meta.data?.accounts.find((a) => a.id === accountId);
+  const create = useCreateCashTransaction();
+
+  // Bank fees are booked once a month, from the bank's statement.
+  const feeCategory = meta.data?.categories.find((c) => c.code === '241');
+  const fees = useCashTransactions(
+    feeCategory
+      ? { accountIds: [accountId], categoryIds: [feeCategory.id], from, to, limit: 1 }
+      : undefined,
+  );
+  const feeBooked = (fees.data?.items.length ?? 0) > 0;
+  const [feeOpen, setFeeOpen] = useState(false);
+  const [feeDate, setFeeDate] = useState(new Date());
+  const [feeAmount, setFeeAmount] = useState<number | null>(null);
 
   const [checking, setChecking] = useState<CashDailyRow | null>(null);
   const [date, setDate] = useState(new Date());
@@ -77,7 +118,7 @@ export default function CashbookAccountPage() {
 
   const data = daily.data;
   const today = toApiDate(new Date());
-  const isCurrent = formatJalali(month, 'yyyy-M') === formatJalali(new Date(), 'yyyy-M');
+  const isCurrent = mode === 'month' && formatJalali(month, 'yyyy-M') === formatJalali(new Date(), 'yyyy-M');
   const headline = useMemo(() => {
     if (!data) return 0;
     return (isCurrent ? data.days.find((d) => d.date === today) : undefined)?.closing ?? data.closing;
@@ -131,6 +172,34 @@ export default function CashbookAccountPage() {
     }
   };
 
+  const openFee = () => {
+    const end = endOfMonth(month);
+    setFeeDate(end > new Date() ? new Date() : end);
+    setFeeAmount(null);
+    setFeeOpen(true);
+  };
+
+  const saveFee = async () => {
+    if (!feeAmount || !feeCategory) return;
+    try {
+      await create.submit({
+        kind: 'out',
+        date: toApiDate(feeDate),
+        amount: feeAmount,
+        accountId,
+        categoryId: feeCategory.id,
+        description: `کارمزد بانکی ${formatJalali(month, 'LLLL yyyy')}`,
+        official: data?.account.official ?? true,
+      });
+      toast.success('کارمزد ثبت شد');
+      setFeeOpen(false);
+      daily.refresh();
+      fees.refresh();
+    } catch (error) {
+      toast.error((error as Error)?.message ?? 'ثبت انجام نشد');
+    }
+  };
+
   const ledger = ledgerOn(date);
   const liveDifference = bank !== null && ledger !== undefined ? bank - ledger : null;
   const account = data?.account;
@@ -141,7 +210,22 @@ export default function CashbookAccountPage() {
         <div className="flex grow flex-col gap-3 overflow-hidden">
           <PageHeader
             icon={<IconBuildingBank className="size-6" />}
-            title={account?.name ?? 'حساب'}
+            title={
+              <span className="inline-flex items-center gap-2">
+                {account?.name ?? 'حساب'}
+                {fullAccount && (
+                  <button
+                    type="button"
+                    className="rounded-md p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                    aria-label="ویرایش حساب"
+                    title="ویرایش حساب"
+                    onClick={() => setEditingAccount(true)}
+                  >
+                    <IconPencil className="size-4" />
+                  </button>
+                )}
+              </span>
+            }
             subtitle={
               account
                 ? [ACCOUNT_TYPE_LABELS[account.type], account.bankName, account.accountNumber].filter(Boolean).join(' · ')
@@ -149,21 +233,40 @@ export default function CashbookAccountPage() {
             }
             actions={
               <div className="flex flex-wrap items-center gap-2">
-                <div className="flex items-center gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-card">
-                  <Button variant="ghost" size="sm" className="!px-2" aria-label="ماه قبل" onClick={() => setMonth(addMonths(month, -1))}>
-                    <IconChevronRight className="size-4" />
-                  </Button>
-                  <span className="min-w-28 text-center text-sm font-semibold text-slate-700">
-                    {formatJalali(month, 'LLLL yyyy')}
-                  </span>
-                  <Button variant="ghost" size="sm" className="!px-2" aria-label="ماه بعد" onClick={() => setMonth(addMonths(month, 1))}>
-                    <IconChevronLeft className="size-4" />
-                  </Button>
+                <div className="flex gap-1 rounded-xl bg-slate-100 p-1">
+                  {([['month', 'ماهانه'], ['range', 'بازه دلخواه']] as const).map(([value, text]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      onClick={() => {
+                        setMode(value);
+                        if (value === 'month') goToMonth(month);
+                      }}
+                      className={`rounded-lg px-4 py-1.5 text-sm font-medium transition ${
+                        mode === value ? 'bg-white text-slate-800 shadow-card' : 'text-slate-500'
+                      }`}
+                    >
+                      {text}
+                    </button>
+                  ))}
                 </div>
-                {!isCurrent && (
-                  <Button variant="outline" size="sm" onClick={() => setMonth(new Date())}>
-                    ماه جاری
-                  </Button>
+                {mode === 'month' ? (
+                  <div className="flex items-center gap-1">
+                    <Button variant="outline" size="sm" className="!px-2" aria-label="ماه قبل" onClick={() => goToMonth(addMonths(month, -1))}>
+                      <IconChevronRight className="size-4" />
+                    </Button>
+                    <span className="min-w-28 text-center text-sm font-semibold text-slate-700">
+                      {formatJalali(month, 'LLLL yyyy')}
+                    </span>
+                    <Button variant="outline" size="sm" className="!px-2" aria-label="ماه بعد" onClick={() => goToMonth(addMonths(month, 1))}>
+                      <IconChevronLeft className="size-4" />
+                    </Button>
+                  </div>
+                ) : (
+                  <>
+                    <DatePickerField label="از تاریخ" value={rangeFrom} onSelect={pickFrom} />
+                    <DatePickerField label="تا تاریخ" value={rangeTo} onSelect={pickTo} />
+                  </>
                 )}
                 <Link href={RouteItems.cashbookAccounts.href}>
                   <Button variant="outline" size="sm" className="!px-2" aria-label="بازگشت به حساب‌ها" title="بازگشت به حساب‌ها">
@@ -176,7 +279,7 @@ export default function CashbookAccountPage() {
 
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-3">
             <div className="ui-surface p-3 sm:p-4">
-              <div className="text-xs text-slate-500 sm:text-sm">{isCurrent ? 'موجودی امروز' : 'موجودی پایان ماه'}</div>
+              <div className="text-xs text-slate-500 sm:text-sm">{isCurrent ? 'موجودی امروز' : mode === 'month' ? 'موجودی پایان ماه' : 'موجودی پایان بازه'}</div>
               <div dir="ltr" className={`mt-1 truncate text-lg font-bold ${headline < 0 ? 'text-rose-600' : 'text-slate-800'}`}>
                 {formatMoney(headline)}
               </div>
@@ -218,6 +321,15 @@ export default function CashbookAccountPage() {
               </div>
             </div>
           </div>
+
+          {mode === 'month' && !!data && !feeBooked && !!feeCategory && (data.account.type === 'current' || data.account.type === 'savings') && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800">
+              <span>کارمزد بانکی این ماه هنوز ثبت نشده است.</span>
+              <Button variant="outline" size="sm" onClick={openFee}>
+                ثبت کارمزد
+              </Button>
+            </div>
+          )}
 
           <Panel className="grow gap-3 overflow-hidden">
             <div className="overflow-auto">
@@ -276,6 +388,52 @@ export default function CashbookAccountPage() {
             </div>
           </Panel>
         </div>
+
+        <Modal isOpen={feeOpen} onClose={() => setFeeOpen(false)} className="bg-white lg:min-w-[440px]">
+          <div className="flex flex-col">
+            <div className="flex items-center justify-between border-b border-slate-100 p-5">
+              <h3 className="text-lg font-bold text-slate-800">کارمزد بانکی {formatJalali(month, 'LLLL yyyy')}</h3>
+              <Button variant="outline" className="!px-2" onClick={() => setFeeOpen(false)} aria-label="بستن">
+                <IconX className="size-5" />
+              </Button>
+            </div>
+            <div className="space-y-4 p-5">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="mb-2 block font-medium text-slate-700">جمع کارمزد (تومان)</label>
+                  <CurrencyInput unit="toman" value={feeAmount} onValueChange={setFeeAmount} dir="ltr" className="text-left" />
+                </div>
+                <div>
+                  <label className="mb-2 block font-medium text-slate-700">تاریخ</label>
+                  <DatePickerField label="تاریخ" hideLabel value={feeDate} onSelect={setFeeDate} className="w-full justify-center gap-2" />
+                </div>
+              </div>
+              {feeBooked && (
+                <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                  برای این ماه قبلاً کارمزد ثبت شده است. ثبت دوباره یک ردیف جدید اضافه می‌کند.
+                </p>
+              )}
+            </div>
+            <div className="flex gap-3 border-t border-slate-100 p-5">
+              <Button className="flex-1" disabled={!feeAmount || create.isLoading} onClick={saveFee}>
+                ثبت
+              </Button>
+              <Button variant="ghost" className="flex-1 bg-slate-100" onClick={() => setFeeOpen(false)}>
+                لغو
+              </Button>
+            </div>
+          </div>
+        </Modal>
+
+        <AccountFormModal
+          account={editingAccount && fullAccount ? fullAccount : null}
+          canSeeUnofficial={!!meta.data?.canSeeUnofficial}
+          onClose={() => setEditingAccount(false)}
+          onSaved={() => {
+            meta.refresh();
+            daily.refresh();
+          }}
+        />
 
         <Modal isOpen={!!checking} onClose={() => setChecking(null)} className="bg-white lg:min-w-[480px]">
           <div className="flex max-h-[90vh] min-h-0 flex-col">

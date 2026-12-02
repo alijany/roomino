@@ -276,23 +276,11 @@ export const RouteItems = {
   },
 
   // --- حسابداری نقدی -----------------------------------------------------------
-  cashbookHome: {
-    href: "/admin/cashbook",
-    label: "پیشخوان",
-    roles: [Role.FINANCE, Role.ADMIN],
-    icon: <IconBook2 className="size-5" />
-  },
   cashbookTransactions: {
     href: "/admin/cashbook/transactions",
     label: "تراکنش‌ها",
     roles: [Role.FINANCE, Role.ADMIN],
     icon: <IconArrowsExchange className="size-5" />
-  },
-  cashbookReports: {
-    href: "/admin/cashbook/reports",
-    label: "گزارش جریان نقدی",
-    roles: [Role.FINANCE, Role.ADMIN],
-    icon: <IconReportAnalytics className="size-5" />
   },
   cashbookAccounts: {
     href: "/admin/cashbook/accounts",
@@ -300,16 +288,22 @@ export const RouteItems = {
     roles: [Role.FINANCE, Role.ADMIN],
     icon: <IconBuildingBank className="size-5" />
   },
+  cashbookCounterparties: {
+    href: "/admin/cashbook/counterparties",
+    label: "طرف‌حساب‌ها",
+    roles: [Role.FINANCE, Role.ADMIN],
+    icon: <IconUsers className="size-5" />
+  },
   cashbookSettings: {
     href: "/admin/cashbook/settings",
     label: "سرفصل‌ها و برچسب‌ها",
     roles: [Role.FINANCE, Role.ADMIN],
     icon: <IconCategory2 className="size-5" />
   },
-  cashbookImport: {
-    href: "/admin/cashbook/import",
-    label: "ورود از شیت",
-    roles: [Role.ADMIN, Role.SENIOR_FINANCE],
+  cashbookTasmino: {
+    href: "/admin/cashbook/tasmino",
+    label: "ورود از تسمینو",
+    roles: [Role.FINANCE, Role.ADMIN],
     icon: <IconFileImport className="size-5" />
   },
 
@@ -433,12 +427,11 @@ export const routeGroups: RouteGroup[] = [
     description: "تراکنش‌ها، حساب‌ها و گزارش جریان نقدی",
     icon: <IconBook2 className="size-5" />,
     routes: [
-      RouteItems.cashbookHome,
       RouteItems.cashbookTransactions,
-      RouteItems.cashbookReports,
       RouteItems.cashbookAccounts,
+      RouteItems.cashbookCounterparties,
       RouteItems.cashbookSettings,
-      RouteItems.cashbookImport,
+      RouteItems.cashbookTasmino,
     ]
   },
   {

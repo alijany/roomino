@@ -23,7 +23,7 @@ export function PageHeader({
   back,
 }: {
   icon: ReactNode;
-  title: string;
+  title: ReactNode;
   subtitle?: ReactNode;
   actions?: ReactNode;
   /** Where an inner page goes back to: an icon button before the title. */

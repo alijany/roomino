@@ -2,14 +2,17 @@ import { useSwrHelper, useSwrMutationHelper } from '@/libs/api/api.hook.use-swr-
 import {
   deleteFetcher,
   fetcher,
+  formDataFetcher,
   patchFetcher,
   postFetcher,
+  putFetcher,
 } from '@/libs/api/api.util.fetcher';
 import { withQuery } from '@/libs/api/api.util.query';
 import useSWR from 'swr';
 import useSWRMutation from 'swr/mutation';
 import {
   CashAccount,
+  CashAttachment,
   CashBalance,
   CashCategory,
   CashCounterparty,
@@ -17,12 +20,11 @@ import {
   CashMeta,
   CashTag,
   CashTransaction,
+  CashTransactionLine,
   CashTransactionFilters,
   CashTransactionList,
   CreateCashTransactionDto,
-  ImportResult,
-  ImportRow,
-  MonthlyReport,
+  TasminoImportResult,
 } from './cashbook.types';
 
 const BASE = '/admin/cashbook';
@@ -43,19 +45,6 @@ export function useCashTransactions(filters?: CashTransactionFilters) {
 export function useCashBalances() {
   return useSwrHelper(
     useSWR<{ items: CashBalance[] }>(`${BASE}/balances`, fetcher),
-  );
-}
-
-export function useCashMonthlyReport(params: {
-  year: number;
-  tagId?: number;
-  official?: boolean;
-}) {
-  return useSwrHelper(
-    useSWR<MonthlyReport>(
-      withQuery(`${BASE}/reports/monthly`, params as unknown as Record<string, never>),
-      fetcher,
-    ),
   );
 }
 
@@ -110,6 +99,15 @@ export function useSaveCashAccount() {
   );
 }
 
+export function useReorderCashAccounts() {
+  return useSwrMutationHelper(
+    useSWRMutation(
+      `${BASE}/accounts/order`,
+      putFetcher<{ ids: number[] }, { ok: boolean }>,
+    ),
+  );
+}
+
 export function useSaveCashCategory() {
   return useSwrMutationHelper(
     useSWRMutation(
@@ -154,15 +152,6 @@ export function useSaveCashTag() {
   );
 }
 
-export function useImportCash() {
-  return useSwrMutationHelper(
-    useSWRMutation(
-      `${BASE}/import`,
-      postFetcher<{ rows: ImportRow[]; dryRun: boolean }, ImportResult>,
-    ),
-  );
-}
-
 // --- account monitoring ------------------------------------------------------
 
 export function useCashAccountDaily(id: number, from: string, to: string) {
@@ -186,6 +175,72 @@ export function useRemoveCashReconciliation(id: number) {
       `${BASE}/accounts/${id}/reconciliations/remove`,
       (_key: string, { arg }: { arg: number }) =>
         deleteFetcher<{ ok: true }>(`${BASE}/accounts/${id}/reconciliations/${arg}`),
+    ),
+  );
+}
+
+// --- Tasmino import ------------------------------------------------------------
+
+export function useImportTasmino() {
+  return useSwrMutationHelper(
+    useSWRMutation(
+      `${BASE}/import/tasmino`,
+      (_key: string, { arg }: { arg: { file: File; dryRun: boolean } }) => {
+        const body = new FormData();
+        body.append('file', arg.file);
+        return formDataFetcher<TasminoImportResult>(
+          `${BASE}/import/tasmino?dryRun=${arg.dryRun}`,
+          { arg: body },
+        );
+      },
+    ),
+  );
+}
+
+export function useCashTransactionLines(id: number | null) {
+  return useSwrHelper(
+    useSWR<{ items: CashTransactionLine[] }>(
+      id ? `${BASE}/transactions/${id}/lines` : null,
+      fetcher,
+    ),
+  );
+}
+
+// --- attachments ---------------------------------------------------------------
+
+export function useCashAttachments(id: number | null) {
+  return useSwrHelper(
+    useSWR<{ items: CashAttachment[] }>(
+      id ? `${BASE}/transactions/${id}/attachments` : null,
+      fetcher,
+    ),
+  );
+}
+
+export function useUploadCashAttachment() {
+  return useSwrMutationHelper(
+    useSWRMutation(
+      `${BASE}/transactions/attachments/upload`,
+      (_key: string, { arg }: { arg: { id: number; file: File } }) => {
+        const body = new FormData();
+        body.append('file', arg.file);
+        return formDataFetcher<CashAttachment>(
+          `${BASE}/transactions/${arg.id}/attachments`,
+          { arg: body },
+        );
+      },
+    ),
+  );
+}
+
+export function useRemoveCashAttachment() {
+  return useSwrMutationHelper(
+    useSWRMutation(
+      `${BASE}/transactions/attachments/remove`,
+      (_key: string, { arg }: { arg: { id: number; attachmentId: number } }) =>
+        deleteFetcher<{ ok: true }>(
+          `${BASE}/transactions/${arg.id}/attachments/${arg.attachmentId}`,
+        ),
     ),
   );
 }

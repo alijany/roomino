@@ -36,4 +36,8 @@ export class CashAccountEntity extends BaseEntity {
 
   @Property({ default: true })
   active: boolean = true;
+
+  /** Where it sits in lists — the finance team puts the busy accounts first. */
+  @Property({ default: 0 })
+  sortOrder: number = 0;
 }

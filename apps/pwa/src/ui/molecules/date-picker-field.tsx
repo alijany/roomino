@@ -14,7 +14,7 @@ interface DatePickerFieldProps {
   label: string;
   value: Date;
   onSelect: (date: Date) => void;
-  /** Defaults to two years back — reports look at history, deadlines look forward. */
+  /** Defaults to ten years back — reports look at history, deadlines look forward. */
   minSelectableDate?: Date;
   className?: string;
   disabled?: boolean;
@@ -39,7 +39,7 @@ export function DatePickerField({
   hideLabel,
 }: DatePickerFieldProps) {
   const [isOpen, setIsOpen] = useState(false);
-  const min = minSelectableDate ?? subYears(TZDate.tz(TEHRAN_TZ, new Date()), 2);
+  const min = minSelectableDate ?? subYears(TZDate.tz(TEHRAN_TZ, new Date()), 10);
 
   return (
     <>
@@ -72,6 +72,7 @@ export function DatePickerField({
         </div>
         <Calendar
           selectedDates={[value]}
+          todayPicks
           minSelectableDate={min}
           onSelectDates={(dates) => {
             const next = dates[dates.length - 1];

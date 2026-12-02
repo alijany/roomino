@@ -2,8 +2,8 @@
 
 import { Button } from "@/ui/atoms";
 import { TZDate } from '@date-fns/tz';
-import { addDays, addMonths, addYears, getYear, setYear, eachDayOfInterval, format, isBefore, startOfDay, startOfMonth } from "date-fns-jalali";
-import { IconChevronLeft, IconChevronRight, IconChevronsLeft, IconChevronsRight } from "@tabler/icons-react";
+import { addDays, addMonths, getMonth, getYear, setMonth, setYear, eachDayOfInterval, format, isBefore, startOfDay, startOfMonth } from "date-fns-jalali";
+import { IconChevronDown, IconChevronLeft, IconChevronRight } from "@tabler/icons-react";
 import { useState, useEffect, useMemo } from "react";
 
 type CalendarProps = {
@@ -12,8 +12,11 @@ type CalendarProps = {
   minSelectableDate?: Date;
   disabledDates?: Date[];
   onViewMonthChange?: (daysInMonth: Date[]) => void;
+  /** «امروز» picks today (single-day pickers); otherwise it only brings today's month into view. */
+  todayPicks?: boolean;
 };
 
+const monthNames: string[] = Array.from({ length: 12 }, (_, i) => format(setMonth(new Date(2024, 5, 1), i), "LLLL"));
 const daysInWeek: string[] = ["ش", "ی", "د", "س", "چ", "پ", "ج"];
 
 export function Calendar({
@@ -22,6 +25,7 @@ export function Calendar({
   minSelectableDate,
   disabledDates = [],
   onViewMonthChange,
+  todayPicks = false,
 }: CalendarProps) {
   const now = TZDate.tz('Asia/Tehran', new Date());
   const defaultMinDate: Date = startOfDay(now);
@@ -31,10 +35,9 @@ export function Calendar({
   const today: Date = startOfDay(now);
   // Open on the chosen day, so a far-off date (a birthday) needs no paging.
   const [viewMonth, setViewMonth] = useState<Date>(selectedDates[0] ?? today);
-  const [pickingYear, setPickingYear] = useState(false);
   const years: number[] = useMemo(() => {
     const first = getYear(minDate);
-    const last = Math.max(getYear(today) + 5, getYear(viewMonth));
+    const last = Math.max(getYear(today) + 10, getYear(viewMonth));
     return Array.from({ length: last - first + 1 }, (_, i) => last - i);
   }, [minDate, today, viewMonth]);
 
@@ -65,6 +68,15 @@ export function Calendar({
     );
   };
 
+  const sameDay = (a: Date, b: Date) => format(a, "yyyy-MM-dd") === format(b, "yyyy-MM-dd");
+  const goToday = () => {
+    setViewMonth(today);
+    const picked = selectedDates.some((d) => sameDay(d, today));
+    if (todayPicks && !picked && !isBefore(today, minDate) && !isDateDisabled(today)) {
+      onSelectDates([...selectedDates, today]);
+    }
+  };
+
   const toggleDateSelection = (date: Date) => {
     if (isBefore(date, minDate) || isDateDisabled(date)) return;    // check both conditions
     onSelectDates(
@@ -74,71 +86,70 @@ export function Calendar({
     );
   };
 
+  const selectClass =
+    "appearance-none cursor-pointer rounded-lg bg-transparent py-1 ps-2 text-sm font-semibold text-slate-800 hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500";
+
   return (
-    <div className="bg-white rounded-2xl w-full h-full space-y-2 lg:space-y-3">
-      <div className="flex justify-between items-center">
-        <div className="flex items-center">
-          <Button variant="outline" className="border-none !px-2" size="sm" title="سال قبل" aria-label="سال قبل" onClick={() => setViewMonth(addYears(viewMonth, -1))}>
-            <IconChevronsRight />
-          </Button>
-          <Button variant="outline" className="border-none" size="sm" onClick={() => setViewMonth(addMonths(viewMonth, -1))}>
-            <IconChevronRight />
-            <span>ماه قبل</span>
-          </Button>
+    <div className="bg-white rounded-2xl w-full h-full space-y-1.5">
+      <div className="flex items-center justify-between gap-1">
+        <Button variant="ghost" className="!px-2" size="sm" aria-label="ماه قبل" title="ماه قبل" onClick={() => setViewMonth(addMonths(viewMonth, -1))}>
+          <IconChevronRight className="size-5" />
+        </Button>
+        <div className="flex items-center gap-1">
+          <div className="relative">
+            <select className={selectClass} style={{ paddingInlineEnd: "1.5rem" }} aria-label="ماه" value={getMonth(viewMonth)} onChange={(e) => setViewMonth(setMonth(viewMonth, Number(e.target.value)))}>
+              {monthNames.map((name, i) => (
+                <option key={name} value={i}>{name}</option>
+              ))}
+            </select>
+            <IconChevronDown className="pointer-events-none absolute end-0.5 top-1/2 size-3.5 -translate-y-1/2 text-slate-400" />
+          </div>
+          <div className="relative">
+            <select className={selectClass} style={{ paddingInlineEnd: "1.5rem" }} aria-label="سال" value={getYear(viewMonth)} onChange={(e) => setViewMonth(setYear(viewMonth, Number(e.target.value)))}>
+              {years.map((year) => (
+                <option key={year} value={year}>{year}</option>
+              ))}
+            </select>
+            <IconChevronDown className="pointer-events-none absolute end-0.5 top-1/2 size-3.5 -translate-y-1/2 text-slate-400" />
+          </div>
+          <button type="button" className="rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-medium text-brand-700 hover:bg-brand-100" onClick={goToday}>
+            امروز
+          </button>
         </div>
-        <button type="button" className="font-semibold rounded-lg px-2 py-1 hover:bg-slate-100" title="انتخاب سال" onClick={() => setPickingYear((v) => !v)}>
-          {format(viewMonth, "MMMM yyyy")}
-        </button>
-        <div className="flex items-center">
-          <Button variant="outline" className="border-none" size="sm" onClick={() => setViewMonth(addMonths(viewMonth, 1))}>
-            <span>ماه بعد</span>
-            <IconChevronLeft />
-          </Button>
-          <Button variant="outline" className="border-none !px-2" size="sm" title="سال بعد" aria-label="سال بعد" onClick={() => setViewMonth(addYears(viewMonth, 1))}>
-            <IconChevronsLeft />
-          </Button>
-        </div>
+        <Button variant="ghost" className="!px-2" size="sm" aria-label="ماه بعد" title="ماه بعد" onClick={() => setViewMonth(addMonths(viewMonth, 1))}>
+          <IconChevronLeft className="size-5" />
+        </Button>
       </div>
 
-      <hr />
-
-      {pickingYear ? (
-        <div className="grid max-h-72 grid-cols-4 gap-1 overflow-y-auto">
-          {years.map((year) => (
-            <Button
-              key={year}
-              variant={year === getYear(viewMonth) ? "secondary" : "ghost"}
-              className="rounded-2xl"
-              onClick={() => {
-                setViewMonth(setYear(viewMonth, year));
-                setPickingYear(false);
-              }}
-            >
-              {year}
-            </Button>
-          ))}
-        </div>
-      ) : (
-      <>
-      <div className="grid grid-cols-7 text-center font-semibold">
-        {daysInWeek.map((day) => (
-          <div key={day} className="py-1">
+      <div className="grid grid-cols-7 text-center text-sm font-medium">
+        {daysInWeek.map((day, i) => (
+          <div key={day} className={`py-1 ${i === 6 ? "text-rose-400" : "text-slate-400"}`}>
             {day}
           </div>
         ))}
       </div>
 
-      <div className="grid grid-cols-7 gap-1 lg:gap-3">
+      <div className="grid grid-cols-7 gap-0.5">
         {daysInMonth.map((date, index) => {
           const isPast: boolean = isBefore(date, minDate);
-          const isDisabled: boolean = isDateDisabled(date);      // check if date is disabled
-          const isSelected: boolean = selectedDates.some((d) => format(d, "yyyy-MM-dd") === format(date, "yyyy-MM-dd"));
+          const isDisabled: boolean = isDateDisabled(date);
+          const isSelected: boolean = selectedDates.some((d) => sameDay(d, date));
+          const isToday: boolean = sameDay(date, today);
+          const outside: boolean = format(date, "yyyy-M") !== format(viewMonth, "yyyy-M");
+          const friday: boolean = date.getDay() === 5;
+          const tone = outside
+            ? friday ? "font-normal text-rose-400 opacity-50" : "font-normal text-slate-300"
+            : friday ? "font-semibold text-rose-500" : "font-semibold text-slate-800";
           return (
             <Button
               key={index}
-              variant={isSelected ? "secondary" : "ghost"}
-              className="rounded-2xl"
-              disabled={isPast || isDisabled}                    // disable if past or explicitly disabled
+              variant={isSelected ? "primary" : "ghost"}
+              className={[
+                "min-h-9 rounded-xl px-0 lg:min-h-9",
+                isSelected ? "" : tone,
+                isToday && !isSelected ? "bg-slate-100 ring-1 ring-inset ring-brand-400" : "",
+              ].join(" ")}
+              disabled={isPast || isDisabled}
               onClick={() => toggleDateSelection(date)}
             >
               {format(date, "d")}
@@ -146,8 +157,6 @@ export function Calendar({
           );
         })}
       </div>
-      </>
-      )}
     </div>
   );
 }

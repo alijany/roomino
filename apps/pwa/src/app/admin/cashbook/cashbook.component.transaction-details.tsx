@@ -15,6 +15,8 @@ import {
 import { ReactNode } from 'react';
 import { KIND_LABELS, MONTH_NAMES } from './cashbook.constants';
 import { CategoryIcon } from './cashbook.icons';
+import { useCashTransactionLines } from './cashbook.api';
+import { TransactionAttachments } from './cashbook.component.attachments';
 import { CashKind, CashTransaction } from './cashbook.types';
 import { jalaliDate } from './cashbook.util';
 
@@ -49,6 +51,7 @@ export function TransactionDetails({
   onEdit?: (tx: CashTransaction) => void;
 }) {
   const hero = tx ? HERO[tx.kind] : HERO.out;
+  const lines = useCashTransactionLines(tx?.fromTasmino ? tx.id : null);
 
   return (
     <Modal isOpen={!!tx} onClose={onClose} className="overflow-hidden bg-white lg:min-w-[480px]">
@@ -150,6 +153,28 @@ export function TransactionDetails({
                 <p className="whitespace-pre-wrap text-sm leading-7 text-slate-700">{tx.description}</p>
               </div>
             )}
+
+            {tx.fromTasmino && (lines.data?.items.length ?? 0) > 0 && (
+              <div className="rounded-xl border border-slate-100">
+                <div className="border-b border-slate-100 px-4 py-2 text-xs text-slate-400">
+                  پرداخت‌های این ردیف ({(lines.data?.items.length ?? 0).toLocaleString('fa-IR')})
+                </div>
+                <ul className="max-h-56 divide-y divide-slate-100 overflow-y-auto">
+                  {lines.data?.items.map((line) => (
+                    <li key={line.id} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
+                      <span className="min-w-0 truncate text-slate-700" title={line.payee ?? ''}>
+                        {line.payee || '—'}
+                      </span>
+                      <span dir="ltr" className="shrink-0 font-semibold tabular-nums text-slate-800">
+                        {formatMoney(line.amount, { withUnit: false })}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            <TransactionAttachments transactionId={tx.id} canEdit={!tx.voided} />
 
             {tx.voided && (
               <div className="rounded-xl bg-rose-50 p-4">

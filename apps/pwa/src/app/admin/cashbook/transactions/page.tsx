@@ -8,6 +8,7 @@ import { DashbaordLayout } from '@/components/dashboard/dashboard.layout';
 import { formatMoney } from '@/libs/format/format.util';
 import { Badge, Button, Dropdown, Input, Modal } from '@/ui/atoms';
 import { DataView, Table } from '@/ui/molecules';
+import { DatePickerField } from '@/ui/molecules/date-picker-field';
 import {
   IconArrowsExchange,
   IconBan,
@@ -35,8 +36,6 @@ import { jalaliDate, toApiDate } from '../cashbook.util';
 
 const PAGE_SIZE = 30;
 
-const sameMonth = (a: Date, b: Date) => formatJalali(a, 'yyyy-M') === formatJalali(b, 'yyyy-M');
-
 function Amount({ tx }: { tx: CashTransaction }) {
   const tone = tx.kind === 'in' ? 'text-emerald-600' : tx.kind === 'out' ? 'text-rose-600' : 'text-slate-500';
   return (
@@ -48,7 +47,10 @@ function Amount({ tx }: { tx: CashTransaction }) {
 
 export default function CashbookTransactionsPage() {
   const { data: meta } = useCashMeta();
-  const [month, setMonth] = useState<Date | null>(new Date());
+  const [mode, setMode] = useState<'month' | 'range'>('month');
+  const [month, setMonth] = useState(() => new Date());
+  const [from, setFrom] = useState(() => startOfMonth(new Date()));
+  const [to, setTo] = useState(() => endOfMonth(new Date()));
   const [page, setPage] = useState(0);
   const [kind, setKind] = useState<CashKind | 'voided' | null>(null);
   const [accountIds, setAccountIds] = useState<number[]>([]);
@@ -70,8 +72,8 @@ export default function CashbookTransactionsPage() {
     categoryIds,
     tagId: tagId ?? undefined,
     text: text.trim() || undefined,
-    from: month ? toApiDate(startOfMonth(month)) : undefined,
-    to: month ? toApiDate(endOfMonth(month)) : undefined,
+    from: toApiDate(from),
+    to: toApiDate(to),
   });
   const voidTx = useVoidCashTransaction();
 
@@ -79,8 +81,25 @@ export default function CashbookTransactionsPage() {
     setter(value);
     setPage(0);
   };
-  const goToMonth = (next: Date | null) => {
+  const goToMonth = (next: Date) => {
     setMonth(next);
+    setFrom(startOfMonth(next));
+    setTo(endOfMonth(next));
+    setPage(0);
+  };
+  const switchMode = (next: 'month' | 'range') => {
+    setMode(next);
+    // Monthly always shows a whole month; ranges start from what was on screen.
+    if (next === 'month') goToMonth(month);
+  };
+  const pickFrom = (date: Date) => {
+    setFrom(date);
+    if (date > to) setTo(date);
+    setPage(0);
+  };
+  const pickTo = (date: Date) => {
+    setTo(date);
+    if (date < from) setFrom(date);
     setPage(0);
   };
 
@@ -96,11 +115,8 @@ export default function CashbookTransactionsPage() {
     setPage(0);
   };
 
-  const summary = list.data?.summary;
-  const net = (summary?.in ?? 0) - (summary?.out ?? 0);
   const total = list.data?.meta.total ?? 0;
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const isCurrentMonth = !!month && sameMonth(month, new Date());
 
   const confirmVoid = async () => {
     if (!voiding) return;
@@ -125,41 +141,40 @@ export default function CashbookTransactionsPage() {
             subtitle="دریافت‌ها، پرداخت‌ها و انتقال‌ها"
             actions={
               <div className="flex flex-wrap items-center gap-2">
-              <div className="flex items-center gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-card">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="!px-2"
-                  aria-label="ماه قبل"
-                  disabled={!month}
-                  onClick={() => month && goToMonth(addMonths(month, -1))}
-                >
-                  <IconChevronRight className="size-4" />
-                </Button>
-                <span className="min-w-28 text-center text-sm font-semibold text-slate-700">
-                  {month ? formatJalali(month, 'LLLL yyyy') : 'همهٔ دوره‌ها'}
-                </span>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="!px-2"
-                  aria-label="ماه بعد"
-                  disabled={!month}
-                  onClick={() => month && goToMonth(addMonths(month, 1))}
-                >
-                  <IconChevronLeft className="size-4" />
-                </Button>
-              </div>
-              {!isCurrentMonth && (
-                <Button variant="outline" size="sm" onClick={() => goToMonth(new Date())}>
-                  ماه جاری
-                </Button>
-              )}
-              {month && (
-                <Button variant="ghost" size="sm" className="text-slate-500" onClick={() => goToMonth(null)}>
-                  همهٔ دوره‌ها
-                </Button>
-              )}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex gap-1 rounded-xl bg-slate-100 p-1">
+            {([['month', 'ماهانه'], ['range', 'بازه دلخواه']] as const).map(([value, text]) => (
+              <button
+                key={value}
+                type="button"
+                onClick={() => switchMode(value)}
+                className={`rounded-lg px-4 py-1.5 text-sm font-medium transition ${
+                  mode === value ? 'bg-white text-slate-800 shadow-card' : 'text-slate-500'
+                }`}
+              >
+                {text}
+              </button>
+            ))}
+          </div>
+          {mode === 'month' ? (
+            <div className="flex items-center gap-1">
+              <Button variant="outline" size="sm" className="!px-2" aria-label="ماه قبل" onClick={() => goToMonth(addMonths(month, -1))}>
+                <IconChevronRight className="size-4" />
+              </Button>
+              <span className="min-w-28 text-center text-sm font-semibold text-slate-700">
+                {formatJalali(month, 'LLLL yyyy')}
+              </span>
+              <Button variant="outline" size="sm" className="!px-2" aria-label="ماه بعد" onClick={() => goToMonth(addMonths(month, 1))}>
+                <IconChevronLeft className="size-4" />
+              </Button>
+            </div>
+          ) : (
+            <>
+              <DatePickerField label="از تاریخ" value={from} onSelect={pickFrom} />
+              <DatePickerField label="تا تاریخ" value={to} onSelect={pickTo} />
+            </>
+          )}
+        </div>
                 <Button className="gap-2" onClick={() => setFormOpen(true)}>
                   <IconPlus className="size-4" />
                   ثبت تراکنش
@@ -167,23 +182,6 @@ export default function CashbookTransactionsPage() {
               </div>
             }
           />
-
-          <div className="grid grid-cols-3 gap-2 sm:gap-3">
-            <div className="ui-surface p-3 sm:p-4">
-              <div className="text-xs text-slate-500 sm:text-sm">دریافتی</div>
-              <div className="mt-1 truncate text-sm font-bold text-emerald-600 sm:text-lg">{formatMoney(summary?.in ?? 0)}</div>
-            </div>
-            <div className="ui-surface p-3 sm:p-4">
-              <div className="text-xs text-slate-500 sm:text-sm">پرداختی</div>
-              <div className="mt-1 truncate text-sm font-bold text-rose-600 sm:text-lg">{formatMoney(summary?.out ?? 0)}</div>
-            </div>
-            <div className="ui-surface p-3 sm:p-4">
-              <div className="text-xs text-slate-500 sm:text-sm">خالص</div>
-              <div dir="ltr" className={`mt-1 truncate text-sm font-bold sm:text-lg ${net < 0 ? 'text-rose-600' : 'text-slate-800'}`}>
-                {formatMoney(net)}
-              </div>
-            </div>
-          </div>
 
           <Panel className="grow gap-3 overflow-hidden">
             <div className="flex flex-wrap items-center gap-2">
@@ -265,7 +263,7 @@ export default function CashbookTransactionsPage() {
                 error={list.error}
                 isLoading={list.isLoading}
                 isEmpty={(d) => !d?.items.length}
-                emptyMessage={month ? 'در این ماه تراکنشی ثبت نشده است.' : 'تراکنشی پیدا نشد.'}
+                emptyMessage="در این بازه تراکنشی ثبت نشده است."
                 onRetry={list.refresh}
               >
                 <Table

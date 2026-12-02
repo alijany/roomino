@@ -6,12 +6,16 @@ import {
   Param,
   ParseIntPipe,
   Patch,
+  Put,
   Post,
   Query,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
   UsePipes,
   ValidationPipe,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { CurrentUser } from '../../auth/decorators/current-user.decorator';
 import { Roles } from '../../auth/decorators/roles.decorator';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
@@ -32,15 +36,18 @@ import {
   MonthlyReportDto,
   ReconcileAccountDto,
   UpdateCashAccountDto,
+  ReorderCashAccountsDto,
   UpdateCashCategoryDto,
   UpdateCashCounterpartyDto,
   UpdateCashTagDto,
   VoidCashTransactionDto,
 } from '../dtos/cashbook.dto';
+import { CashbookAttachmentService } from '../services/cashbook-attachment.service';
 import { CashbookAccountService } from '../services/cashbook-account.service';
 import { CashbookImportService } from '../services/cashbook-import.service';
 import { CashbookLookupService } from '../services/cashbook-lookup.service';
 import { CashbookReportService } from '../services/cashbook-report.service';
+import { CashbookTasminoService } from '../services/cashbook-tasmino.service';
 import { CashbookTransactionService } from '../services/cashbook-transaction.service';
 
 /**
@@ -61,6 +68,8 @@ export class CashbookController {
   constructor(
     private readonly lookups: CashbookLookupService,
     private readonly accounts: CashbookAccountService,
+    private readonly attachments: CashbookAttachmentService,
+    private readonly tasmino: CashbookTasminoService,
     private readonly transactions: CashbookTransactionService,
     private readonly reports: CashbookReportService,
     private readonly importer: CashbookImportService,
@@ -82,6 +91,14 @@ export class CashbookController {
     @CurrentUser() user: UserEntity,
   ) {
     return this.lookups.createAccount(dto, canSeeUnofficial(user));
+  }
+
+  @Put('accounts/order')
+  reorderAccounts(
+    @Body() dto: ReorderCashAccountsDto,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return this.lookups.reorderAccounts(dto.ids, canSeeUnofficial(user));
   }
 
   @Patch('accounts/:id')
@@ -109,16 +126,18 @@ export class CashbookController {
   @Post('counterparties')
   createCounterparty(
     @Body(NormalizeNumbersPipe) dto: CreateCashCounterpartyDto,
+    @CurrentUser() user: UserEntity,
   ) {
-    return this.lookups.createCounterparty(dto);
+    return this.lookups.createCounterparty(dto, canSeeUnofficial(user));
   }
 
   @Patch('counterparties/:id')
   updateCounterparty(
     @Param('id', ParseIntPipe) id: number,
     @Body(NormalizeNumbersPipe) dto: UpdateCashCounterpartyDto,
+    @CurrentUser() user: UserEntity,
   ) {
-    return this.lookups.updateCounterparty(id, dto);
+    return this.lookups.updateCounterparty(id, dto, canSeeUnofficial(user));
   }
 
   @Post('tags')
@@ -214,5 +233,60 @@ export class CashbookController {
   @Roles(Role.ADMIN, Role.SENIOR_FINANCE)
   import(@Body() dto: ImportCashDto, @CurrentUser() user: UserEntity) {
     return this.importer.run(dto, user);
+  }
+
+  /** The Tasmino panel's payments export. `dryRun=false` writes; anything else only previews. */
+  @Post('import/tasmino')
+  @UseInterceptors(
+    FileInterceptor('file', { limits: { fileSize: 5 * 1024 * 1024 } }),
+  )
+  importTasmino(
+    @UploadedFile() file: Express.Multer.File,
+    @Query('dryRun') dryRun: string | undefined,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return this.tasmino.run(
+      file,
+      dryRun !== 'false',
+      user,
+      canSeeUnofficial(user),
+    );
+  }
+
+  @Get('transactions/:id/lines')
+  lines(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return this.transactions.lines(id, canSeeUnofficial(user));
+  }
+
+  @Get('transactions/:id/attachments')
+  attachmentList(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return this.attachments.list(id, canSeeUnofficial(user));
+  }
+
+  @Post('transactions/:id/attachments')
+  @UseInterceptors(
+    FileInterceptor('file', { limits: { fileSize: 10 * 1024 * 1024 } }),
+  )
+  attachmentAdd(
+    @Param('id', ParseIntPipe) id: number,
+    @UploadedFile() file: Express.Multer.File,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return this.attachments.upload(id, file, user, canSeeUnofficial(user));
+  }
+
+  @Delete('transactions/:id/attachments/:attachmentId')
+  attachmentRemove(
+    @Param('id', ParseIntPipe) id: number,
+    @Param('attachmentId', ParseIntPipe) attachmentId: number,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return this.attachments.remove(id, attachmentId, canSeeUnofficial(user));
   }
 }
