@@ -9,9 +9,11 @@ import {
 } from '@nestjs/common';
 import { BaseRepositoryService } from '../../libs/orm/orm.repository.service.base';
 import { Role, expandRoles } from '../../roles/roles.constants';
+import { CashTransactionEntity } from '../../cashbook/entities/cash-transaction.entity';
 import { UserEntity } from '../../user/user.entity';
 import {
   CreatePaymentRequestDto,
+  QuickPaymentRequestDto,
   ListPaymentRequestsDto,
   RecordPaymentDto,
   RequestScope,
@@ -250,6 +252,21 @@ export class PaymentRequestService extends BaseRepositoryService<PaymentRequestE
       } as FilterQuery<PaymentRequestEntity>);
     }
 
+    if (query.createdFrom || query.createdTo) {
+      filters.push({
+        created_at: {
+          ...(query.createdFrom ? { $gte: new Date(query.createdFrom) } : {}),
+          ...(query.createdTo ? { $lte: new Date(query.createdTo) } : {}),
+        },
+      } as FilterQuery<PaymentRequestEntity>);
+    }
+
+    if (query.requesterId) {
+      filters.push({
+        requester: query.requesterId,
+      } as FilterQuery<PaymentRequestEntity>);
+    }
+
     if (query.overdue) {
       filters.push({
         dueDate: { $lt: new Date() },
@@ -265,7 +282,14 @@ export class PaymentRequestService extends BaseRepositoryService<PaymentRequestE
         orderBy: { dueDate: QueryOrder.ASC, id: QueryOrder.DESC },
         limit,
         offset: page * limit,
-        populate: ['requester', 'category', 'vendor'] as never,
+        populate: [
+          'requester',
+          'category',
+          'vendor',
+          'cashCategory',
+          'counterparty',
+          'attachments',
+        ] as never,
       },
     );
 
@@ -291,6 +315,8 @@ export class PaymentRequestService extends BaseRepositoryService<PaymentRequestE
           'requester',
           'category',
           'vendor',
+          'cashCategory',
+          'counterparty',
           'payeeAccount',
           'recurringSource',
           'approvalSteps',
@@ -389,7 +415,8 @@ export class PaymentRequestService extends BaseRepositoryService<PaymentRequestE
       canCancel: isOwner && !TERMINAL_STATUSES.includes(request.status),
       canAttach:
         (isOwner && editable) ||
-        (isFinance && !TERMINAL_STATUSES.includes(request.status)),
+        ((isFinance || this.hasRole(user, Role.ADMIN)) &&
+          !TERMINAL_STATUSES.includes(request.status)),
     };
   }
 
@@ -598,6 +625,203 @@ export class PaymentRequestService extends BaseRepositoryService<PaymentRequestE
   }
 
   /**
+   * A payable raised by management itself: no approval round, it is ready to
+   * pay at once. The amount may be unknown (only a picture of the bill).
+   */
+  async createQuick(
+    user: UserEntity,
+    dto: QuickPaymentRequestDto,
+  ): Promise<PaymentRequestEntity> {
+    if (dto.amountMinor !== undefined) {
+      assertSafeAmount(dto.amountMinor);
+    }
+
+    const title =
+      dto.title?.trim() ||
+      dto.description?.trim().split('\n')[0].slice(0, 80) ||
+      'درخواست پرداخت';
+    const now = new Date();
+
+    const request = await this.create({
+      requester: this.em.getReference(UserEntity, user.id),
+      origin: RequestOrigin.FINANCE,
+      title,
+      description: dto.description,
+      amountMinor: dto.amountMinor ?? 0,
+      currency: dto.currency ?? Currency.IRR,
+      payeeName: '—',
+      official: dto.official ?? false,
+      payeeAccountHolder: dto.accountName?.trim() || undefined,
+      payeeAccountDetails: dto.accountNumber?.trim() || undefined,
+      dueDate: now,
+      submittedAt: now,
+      status: PaymentRequestStatus.APPROVED,
+    });
+
+    await this.activity.record({
+      requestId: request.id,
+      actorId: user.id,
+      action: FinanceActivityAction.CREATED,
+      toStatus: PaymentRequestStatus.APPROVED,
+    });
+
+    return this.loadFullOrFail(request.id);
+  }
+
+  /**
+   * Ties a ledger entry to the payable it paid (part of). The request stays
+   * payable until one of them is marked as finishing it.
+   */
+  async linkCashTransaction(
+    id: number,
+    user: UserEntity,
+    cashTransactionId: number,
+    settles: boolean,
+  ): Promise<PaymentRequestEntity> {
+    const request = await this.getDetailOrFail(id, user);
+
+    if (!PAYABLE_STATUSES.includes(request.status)) {
+      throw new ConflictException('این درخواست آماده پرداخت نیست');
+    }
+
+    const transaction = await this.em.findOne(CashTransactionEntity, {
+      id: cashTransactionId,
+    });
+
+    if (!transaction || transaction.voided || transaction.kind !== 'out') {
+      throw new BadRequestException('تراکنش پرداخت معتبر نیست');
+    }
+
+    if (transaction.paymentRequest && transaction.paymentRequest.id !== id) {
+      throw new ConflictException('این تراکنش برای درخواست دیگری ثبت شده است');
+    }
+
+    transaction.paymentRequest = this.em.getReference(PaymentRequestEntity, id);
+    await this.em.flush();
+
+    if (!settles) {
+      return this.loadFullOrFail(id);
+    }
+
+    const paid = await this.em.find(CashTransactionEntity, {
+      paymentRequest: id,
+      voided: false,
+    });
+
+    await this.updateOne(
+      { id },
+      {
+        status: PaymentRequestStatus.PAID,
+        paidAt: new Date(),
+        // Raised from a picture alone: what was paid tells the amount.
+        ...(Number(request.amountMinor) === 0
+          ? {
+              amountMinor: paid.reduce((sum, t) => sum + Number(t.amount), 0),
+              currency: Currency.IRR,
+            }
+          : {}),
+      },
+    );
+
+    await this.activity.record({
+      requestId: id,
+      actorId: user.id,
+      action: FinanceActivityAction.PAID,
+      fromStatus: request.status,
+      toStatus: PaymentRequestStatus.PAID,
+    });
+
+    return this.loadFullOrFail(id);
+  }
+
+  /** The ledger entries paid against these requests, voided ones left out. */
+  async cashTransactionsFor(requestIds: number[]) {
+    if (requestIds.length === 0) return [];
+
+    return this.em.find(
+      CashTransactionEntity,
+      { paymentRequest: { $in: requestIds }, voided: false },
+      {
+        orderBy: { date: 'ASC', id: 'ASC' },
+        populate: ['account', 'category', 'counterparty'] as never,
+      },
+    );
+  }
+
+  /** People who have raised a request, for the «ثبت‌کننده» filter. */
+  async requesters(text?: string) {
+    const requests = await this.em.find(
+      PaymentRequestEntity,
+      text ? { requester: { name: { $ilike: `%${text}%` } } } : {},
+      { populate: ['requester'] as never, fields: ['requester'] as never },
+    );
+    const people = new Map(requests.map((r) => [r.requester.id, r.requester]));
+    return [...people.values()];
+  }
+
+  /** A short-form payable can be changed or removed until money moves on it. */
+  private async quickOrFail(id: number, user: UserEntity) {
+    const request = await this.getDetailOrFail(id, user);
+
+    if (request.payeeName !== '—') {
+      throw new BadRequestException('این درخواست از فرم ساده ثبت نشده است');
+    }
+
+    const paid = await this.cashTransactionsFor([id]);
+
+    if (!PAYABLE_STATUSES.includes(request.status) || paid.length > 0) {
+      throw new ConflictException('بعد از پرداخت، تغییر یا حذف ممکن نیست');
+    }
+
+    return request;
+  }
+
+  async updateQuick(id: number, user: UserEntity, dto: QuickPaymentRequestDto) {
+    await this.quickOrFail(id, user);
+
+    if (dto.amountMinor !== undefined) {
+      assertSafeAmount(dto.amountMinor);
+    }
+
+    await this.updateOne(
+      { id },
+      {
+        title:
+          dto.title?.trim() ||
+          dto.description?.trim().split('\n')[0].slice(0, 80) ||
+          'درخواست پرداخت',
+        description: dto.description?.trim() || null,
+        amountMinor: dto.amountMinor ?? 0,
+        currency: dto.currency ?? Currency.IRR,
+        payeeAccountHolder: dto.accountName?.trim() || null,
+        payeeAccountDetails: dto.accountNumber?.trim() || null,
+        official: dto.official ?? false,
+      },
+    );
+    await this.activity.record({
+      requestId: id,
+      actorId: user.id,
+      action: FinanceActivityAction.UPDATED,
+    });
+
+    return this.loadFullOrFail(id);
+  }
+
+  /** Taken off the list but kept on record. */
+  async removeQuick(id: number, user: UserEntity) {
+    const request = await this.quickOrFail(id, user);
+
+    await this.updateOne({ id }, { status: PaymentRequestStatus.CANCELLED });
+    await this.activity.record({
+      requestId: id,
+      actorId: user.id,
+      action: FinanceActivityAction.CANCELLED,
+      fromStatus: request.status,
+      toStatus: PaymentRequestStatus.CANCELLED,
+    });
+  }
+
+  /**
    * Creates and submits the request for one cycle of a recurring expense.
    *
    * Runs with no acting user — the schedule's owner becomes the requester, and
@@ -628,29 +852,33 @@ export class PaymentRequestService extends BaseRepositoryService<PaymentRequestE
     }
 
     const account = schedule.payeeAccount;
+    const party = schedule.counterparty;
 
     const request = await this.create({
       requester: this.em.getReference(UserEntity, schedule.owner.id),
       origin: RequestOrigin.RECURRING,
       title: schedule.title,
       description: schedule.notes,
-      category: this.em.getReference(
-        ExpenseCategoryEntity,
-        schedule.category.id,
-      ),
-      vendor: this.em.getReference(VendorEntity, schedule.vendor.id),
+      cashCategory: schedule.cashCategory,
+      counterparty: party,
+      category: schedule.category,
+      vendor: schedule.vendor,
       payeeAccount: account
         ? this.em.getReference(PayeeAccountEntity, account.id)
         : undefined,
       amountMinor: readBigint(schedule.amountMinor),
       currency: schedule.currency,
-      // Snapshot, not a lookup: if the vendor changes bank details later, the
-      // record of where this money was sent must not change with them.
-      payeeName: schedule.vendor.name,
-      payeeAccountType: account?.type ?? PayeeAccountType.SHEBA,
-      payeeAccountHolder: account?.holderName,
-      payeeSheba: account?.sheba,
-      payeeCardNumber: account?.cardNumber,
+      // Snapshot, not a lookup: if their bank details change later, the record
+      // of where this money was sent must not change with them.
+      payeeName: party?.name ?? schedule.vendor?.name ?? schedule.title,
+      payeeAccountType:
+        account?.type ??
+        (!party?.sheba && party?.cardNumber
+          ? PayeeAccountType.CARD
+          : PayeeAccountType.SHEBA),
+      payeeAccountHolder: account?.holderName ?? party?.accountHolder,
+      payeeSheba: account?.sheba ?? party?.sheba,
+      payeeCardNumber: account?.cardNumber ?? party?.cardNumber,
       payeeAccountDetails:
         account?.details ??
         [account?.iban, account?.swift].filter(Boolean).join(' / ') ??

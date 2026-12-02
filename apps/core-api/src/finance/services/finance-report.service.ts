@@ -292,7 +292,10 @@ export class FinanceReportService {
       this.em.find(
         RecurringExpenseEntity,
         { active: true, nextDueDate: { $lte: horizon } },
-        { orderBy: { nextDueDate: 'ASC' }, populate: ['vendor'] as never },
+        {
+          orderBy: { nextDueDate: 'ASC' },
+          populate: ['vendor', 'counterparty'] as never,
+        },
       ),
     ]);
 
@@ -319,7 +322,7 @@ export class FinanceReportService {
           nextDueDate: schedule.nextDueDate,
           amountMinor: readBigint(schedule.amountMinor),
           currency: schedule.currency,
-          vendorName: schedule.vendor?.name,
+          vendorName: schedule.counterparty?.name ?? schedule.vendor?.name,
         })),
     };
   }

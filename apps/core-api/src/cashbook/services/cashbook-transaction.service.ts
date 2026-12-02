@@ -48,6 +48,9 @@ export function toTransactionView(t: CashTransactionEntity) {
       : null,
     description: t.description ?? null,
     reference: t.reference ?? null,
+    paymentRequest: t.paymentRequest
+      ? { id: t.paymentRequest.id, title: t.paymentRequest.title }
+      : null,
     official: t.official,
     tags: t.tags.isInitialized()
       ? t.tags.getItems().map((tag) => ({ id: tag.id, name: tag.name }))
@@ -65,6 +68,7 @@ const POPULATE = [
   'category',
   'counterparty',
   'tags',
+  'paymentRequest',
 ] as const;
 
 @Injectable()

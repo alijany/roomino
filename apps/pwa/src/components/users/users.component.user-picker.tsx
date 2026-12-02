@@ -34,6 +34,7 @@ export function UserPicker({
   placeholder = 'نام یا کد پرسنلی را بنویسید',
   excludeIds = [],
   disabled = false,
+  source = '/admin/users',
 }: {
   value: PickableUser | null;
   onChange: (user: PickableUser | null) => void;
@@ -42,6 +43,8 @@ export function UserPicker({
   /** People who can't be chosen here (already added, etc.). */
   excludeIds?: number[];
   disabled?: boolean;
+  /** Where suggestions come from, for screens whose readers can't list users. */
+  source?: string;
 }) {
   const listId = useId();
   const root = useRef<HTMLDivElement>(null);
@@ -65,7 +68,7 @@ export function UserPicker({
   }, []);
 
   const { data, isLoading } = useSWR<{ items: PickableUser[] }>(
-    open && !value ? withQuery('/admin/users', { text: debounced || undefined, activeOnly: true, limit: LIMIT + excludeIds.length }) : null,
+    open && !value ? withQuery(source, { text: debounced || undefined, activeOnly: true, limit: LIMIT + excludeIds.length }) : null,
     fetcher,
     { keepPreviousData: true },
   );

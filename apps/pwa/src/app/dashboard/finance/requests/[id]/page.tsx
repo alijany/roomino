@@ -130,6 +130,8 @@ export default function PaymentRequestDetailPage() {
   };
 
   const permissions = data?.permissions;
+  // Raised from management's short form: only a title, amount, note and files.
+  const simple = data?.payeeName === '—';
   const meta = data ? STATUS_META[data.status] : undefined;
 
   const roles = expandRoles(user?.roles?.map((entry) => entry.role) ?? []);
@@ -184,9 +186,11 @@ export default function PaymentRequestDetailPage() {
                     <div>
                       <div className="mb-1 flex flex-wrap items-center gap-2">
                         <StatusBadge status={data.status} size="md" />
-                        <span className="text-xs text-slate-500">
-                          {data.category?.name ?? 'بدون دسته'}
-                        </span>
+                        {!simple && (
+                          <span className="text-xs text-slate-500">
+                            {data.category?.name ?? data.cashCategory?.name ?? 'بدون دسته'}
+                          </span>
+                        )}
                       </div>
                       <h1 className="text-xl font-bold text-slate-800">{data.title}</h1>
                       <p className="mt-1 flex items-center gap-1.5 text-sm text-slate-500">
@@ -200,14 +204,16 @@ export default function PaymentRequestDetailPage() {
                       <div className="text-2xl font-bold text-slate-900">
                         {formatRequestAmount(data)}
                       </div>
-                      <div
-                        className={cn(
-                          'text-sm',
-                          isOverdue(data) ? 'text-rose-600 font-medium' : 'text-slate-500'
-                        )}
-                      >
-                        مهلت پرداخت: {describeDueDate(data)}
-                      </div>
+                      {!simple && (
+                        <div
+                          className={cn(
+                            'text-sm',
+                            isOverdue(data) ? 'text-rose-600 font-medium' : 'text-slate-500'
+                          )}
+                        >
+                          مهلت پرداخت: {describeDueDate(data)}
+                        </div>
+                      )}
                     </div>
                   </div>
 
@@ -294,7 +300,7 @@ export default function PaymentRequestDetailPage() {
                       </Button>
                     )}
 
-                    {permissions?.canPay && (
+                    {permissions?.canPay && !simple && (
                       <>
                         <Button onClick={() => setPayOpen(true)}>
                           {wearsBothHats ? 'ثبت پرداخت به‌عنوان مالی' : 'ثبت پرداخت'}
@@ -342,7 +348,13 @@ export default function PaymentRequestDetailPage() {
                   </div>
                 )}
 
-                <div className="grid gap-3 lg:grid-cols-2">
+                {simple && data.description && (
+                  <section className="whitespace-pre-line rounded-2xl border border-slate-200/80 bg-white p-5 text-sm text-slate-600">
+                    {data.description}
+                  </section>
+                )}
+
+                <div className={cn('grid gap-3 lg:grid-cols-2', simple && 'hidden')}>
                   {/* Payee */}
                   <section className="rounded-2xl border border-slate-200/80 bg-white p-5">
                     <h2 className="mb-3 font-bold text-slate-800">

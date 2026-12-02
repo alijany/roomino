@@ -174,6 +174,22 @@ export interface RequestPermissions {
 }
 
 export interface PaymentRequest {
+  /** Only in lists. */
+  description?: string;
+  payeeAccountHolder?: string;
+  payeeAccountDetails?: string;
+  official?: boolean;
+  files?: { id: number; url: string; mimeType: string }[];
+  /** Ledger entries paid against it; amounts in rial. */
+  transactions?: {
+    id: number;
+    date: string;
+    amount: number;
+    account: string | null;
+    category: string | null;
+    counterparty: string | null;
+    reference: string | null;
+  }[];
   id: number;
   title: string;
   status: PaymentRequestStatus;
@@ -186,6 +202,7 @@ export interface PaymentRequest {
   payeeName: string;
   requester: UserSummary;
   category?: { id: number; name: string };
+  cashCategory?: { id: number; name: string };
   vendor?: { id: number; name: string };
   destinationKind: PaymentDestinationKind;
   recurringSourceId?: number;
@@ -236,6 +253,9 @@ export interface RequestFilterDto {
   text?: string;
   from?: string;
   to?: string;
+  createdFrom?: string;
+  createdTo?: string;
+  requesterId?: number;
   overdue?: boolean;
 }
 
@@ -344,7 +364,10 @@ export interface Vendor {
 export interface RecurringExpense {
   id: number;
   title: string;
-  vendor?: { id: number; name: string; kind: VendorKind };
+  counterparty?: { id: number; name: string };
+  cashCategory?: { id: number; name: string };
+  /** Only on schedules made before the cash ledger's lists were used. */
+  vendor?: { id: number; name: string };
   category?: { id: number; name: string };
   payeeAccount?: PayeeAccount;
   defaultPaymentSource?: { id: number; label: string };
@@ -354,6 +377,7 @@ export interface RecurringExpense {
   cycle: RecurrenceCycle;
   cycleDays?: number;
   calendar: BillingCalendar;
+  startDate?: string;
   nextDueDate: string;
   endDate?: string;
   reminderDays: number[];
@@ -392,8 +416,8 @@ export interface CreatePayeeAccountDto {
 
 export interface CreateRecurringDto {
   title: string;
-  vendorId: number;
-  categoryId: number;
+  counterpartyId: number;
+  cashCategoryId: number;
   payeeAccountId?: number;
   defaultPaymentSourceId?: number;
   amountMinor: number;
@@ -401,6 +425,7 @@ export interface CreateRecurringDto {
   cycle: RecurrenceCycle;
   cycleDays?: number;
   calendar?: BillingCalendar;
+  startDate?: string;
   nextDueDate: string;
   endDate?: string;
   reminderDays?: number[];

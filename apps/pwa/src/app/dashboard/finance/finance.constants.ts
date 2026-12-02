@@ -140,10 +140,6 @@ export const FINANCE_ROUTES = {
   approvals: '/admin/finance/approvals',
   queue: '/admin/finance/queue',
   sources: '/admin/finance/sources',
-  settings: '/admin/finance/settings',
-  vendors: '/admin/finance/vendors',
   recurring: '/admin/finance/recurring',
-  dashboard: '/admin/finance',
-  reports: '/admin/finance/reports',
   request: (id: number) => `/dashboard/finance/requests/${id}`,
 };

@@ -155,6 +155,8 @@ export class CashbookTasminoService {
       batches.push({
         account: account.name,
         reference: head.reference,
+        // A batch that already exists keeps the date it was first booked on.
+        date: existing?.date ?? items.map((l) => l.date).sort()[0],
         kind: head.deposit ? 'deposit' : 'withdraw',
         official: head.official,
         count: items.length,

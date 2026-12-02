@@ -302,9 +302,7 @@ export class FinanceNotificationService {
       userIds.map(async (id) => {
         if (await this.isMuted(id)) return;
 
-        await this.safeSend(id, `گزارش مالی ${label} آماده است.`, 'low', {
-          link: '/admin/finance/reports',
-        });
+        await this.safeSend(id, `گزارش مالی ${label} آماده است.`, 'low', {});
       }),
     );
   }

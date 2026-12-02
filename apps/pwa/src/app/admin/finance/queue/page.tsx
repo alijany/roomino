@@ -3,30 +3,44 @@
 import { RoleProtectedRoute } from '@/components/auth/auth.component.role-protected-route';
 import { RouteItems } from '@/components/dashboard/dashboard.constants.route-groups';
 import { DashbaordLayout } from '@/components/dashboard/dashboard.layout';
-import { formatMoney } from '@/libs/format/format.util';
-import { Button, Input } from '@/ui/atoms';
-import { DataView, Pagination } from '@/ui/molecules';
-import { Tabs } from '@/ui/molecules/tabs';
-import { IconCashBanknote, IconPlus, IconSearch } from '@tabler/icons-react';
+import { UserPicker, PickableUser } from '@/components/users/users.component.user-picker';
+import { Button, Dropdown, Input } from '@/ui/atoms';
+import { DataView, DatePickerField, Pagination } from '@/ui/molecules';
+import { ConfirmModal } from '@/ui/molecules/confirm-modal';
+import { addMonths, endOfMonth, format as formatDate, startOfMonth } from 'date-fns-jalali';
+import { endOfDay, startOfDay } from 'date-fns';
+import { IconCashBanknote, IconChevronLeft, IconChevronRight, IconPlus, IconSearch } from '@tabler/icons-react';
 import { useMemo, useState } from 'react';
-import { usePaymentRequests } from '@/app/dashboard/finance/finance.api';
-import { RequestForm } from '@/app/dashboard/finance/finance.component.request-form';
-import { RequestTable } from '@/app/dashboard/finance/finance.component.request-table';
+import { toast } from 'react-toastify';
+import { TransactionForm } from '@/app/admin/cashbook/cashbook.component.transaction-form';
+import {
+  usePaymentRequest,
+  usePaymentRequests,
+  useRemoveQuickRequest,
+  useLinkCashTransaction,
+} from '@/app/dashboard/finance/finance.api';
+import { QuickRequestForm } from '@/app/dashboard/finance/finance.component.quick-form';
+import { PayableTable } from './queue.component.table';
+import { PayableDetails, PayableView } from './queue.component.view';
 import {
   Currency,
+  PaymentRequest,
   PaymentRequestStatus,
   RequestFilterDto,
-  RequestOrigin,
   RequestScope,
 } from '@/app/dashboard/finance/finance.types';
-import { isOverdue } from '@/app/dashboard/finance/finance.util';
 
-const TABS = [
-  { id: 'payable', label: 'آماده پرداخت' },
-  { id: 'pending', label: 'در انتظار تأیید' },
-  { id: 'paid', label: 'پرداخت‌شده' },
-  { id: 'all', label: 'همه' },
+type StatusFilter = 'all' | 'payable' | 'pending' | 'paid' | 'removed';
+
+const STATUS_FILTERS: { value: StatusFilter; label: string }[] = [
+  { value: 'all', label: 'همه وضعیت‌ها' },
+  { value: 'payable', label: 'آماده پرداخت' },
+  { value: 'pending', label: 'در انتظار تأیید' },
+  { value: 'paid', label: 'پرداخت‌شده' },
+  { value: 'removed', label: 'حذف‌شده' },
 ];
+
+type DateMode = 'all' | 'month' | 'range';
 
 /**
  * The Finance work queue — the daily driver.
@@ -35,40 +49,60 @@ const TABS = [
  * only question this screen answers is "what has to happen today".
  */
 export default function PaymentQueuePage() {
-  const [tab, setTab] = useState('payable');
+  const [status, setStatus] = useState<StatusFilter>('all');
+  const [mode, setMode] = useState<DateMode>('all');
+  const [month, setMonth] = useState(() => new Date());
+  const [from, setFrom] = useState(() => startOfMonth(new Date()));
+  const [to, setTo] = useState(() => endOfMonth(new Date()));
+  const [requester, setRequester] = useState<PickableUser | null>(null);
+  const [editing, setEditing] = useState<PaymentRequest | null>(null);
+  const [removing, setRemoving] = useState<PaymentRequest | null>(null);
+  const remove = useRemoveQuickRequest();
   const [text, setText] = useState('');
   const [page, setPage] = useState(0);
   const [formOpen, setFormOpen] = useState(false);
+  const [viewing, setViewing] = useState<PaymentRequest | null>(null);
+  const [paying, setPaying] = useState<PaymentRequest | null>(null);
 
   const filters = useMemo<RequestFilterDto>(() => {
-    const base: RequestFilterDto = { page, limit: 20, text: text || undefined };
+    const first = mode === 'month' ? startOfMonth(month) : from;
+    const last = mode === 'month' ? endOfMonth(month) : to;
+    const base: RequestFilterDto = {
+      page,
+      limit: 20,
+      text: text || undefined,
+      requesterId: requester?.id,
+      // «همه» sends no dates at all.
+      createdFrom: mode === 'all' ? undefined : startOfDay(first).toISOString(),
+      createdTo: mode === 'all' ? undefined : endOfDay(last).toISOString(),
+    };
 
-    switch (tab) {
+    switch (status) {
       case 'payable':
         return { ...base, scope: RequestScope.PAYABLE };
       case 'pending':
         return { ...base, status: [PaymentRequestStatus.PENDING_APPROVAL] };
       case 'paid':
         return { ...base, status: [PaymentRequestStatus.PAID] };
+      case 'removed':
+        return { ...base, status: [PaymentRequestStatus.CANCELLED] };
       default:
-        return base;
+        return {
+          ...base,
+          status: Object.values(PaymentRequestStatus).filter((s) => s !== PaymentRequestStatus.CANCELLED),
+        };
     }
-  }, [tab, text, page]);
+  }, [status, mode, month, from, to, requester, text, page]);
+
+  /** Any change of filter goes back to the first page. */
+  const change =
+    <T,>(set: (value: T) => void) =>
+    (value: T) => {
+      set(value);
+      setPage(0);
+    };
 
   const { data, error, isLoading, refresh } = usePaymentRequests(filters);
-
-  // Only meaningful for the payable tab — a total across mixed currencies would
-  // be a made-up number, so foreign requests are excluded and called out.
-  const { totalRial, foreignCount, overdueCount } = useMemo(() => {
-    const items = data?.items ?? [];
-    return {
-      totalRial: items
-        .filter((item) => item.currency === Currency.IRR)
-        .reduce((sum, item) => sum + (item.amountRial ?? item.amountMinor), 0),
-      foreignCount: items.filter((item) => item.currency !== Currency.IRR).length,
-      overdueCount: items.filter(isOverdue).length,
-    };
-  }, [data]);
 
   return (
     <RoleProtectedRoute allowedRoles={RouteItems.financeQueue.roles}>
@@ -79,52 +113,21 @@ export default function PaymentQueuePage() {
               <IconCashBanknote className="size-6" />
             </div>
             <div className="min-w-0 flex-1 basis-48">
-              <h1>صف پرداخت</h1>
-              <p>
-                {tab === 'payable' && data?.meta
-                  ? `${data.meta.total.toLocaleString('fa-IR')} درخواست${
-                      overdueCount > 0
-                        ? ` — ${overdueCount.toLocaleString('fa-IR')} مورد سررسید گذشته`
-                        : ''
-                    }`
-                  : 'همه درخواست‌های پرداخت شرکت'}
-              </p>
+              <h1>درخواست‌های پرداختنی</h1>
+              <p>{data?.meta ? `${data.meta.total.toLocaleString('fa-IR')} درخواست` : 'درخواست‌های پرداخت شرکت'}</p>
             </div>
             <Button className="gap-2" onClick={() => setFormOpen(true)}>
               <IconPlus className="size-4" />
-              پرداخت شرکتی
+              درخواست جدید
             </Button>
           </div>
 
-          {tab === 'payable' && totalRial > 0 && (
-            <div className="rounded-2xl border border-slate-200 bg-white px-5 py-3 text-sm text-slate-600">
-              <span className="font-semibold text-slate-800">
-                جمع این صفحه: {formatMoney(totalRial)}
-              </span>
-              {foreignCount > 0 && (
-                <span className="mr-2 text-slate-500">
-                  ({foreignCount.toLocaleString('fa-IR')} درخواست ارزی در این جمع نیست)
-                </span>
-              )}
-            </div>
-          )}
-
-          <div className="flex grow flex-col overflow-hidden ui-surface p-2">
-            <div className="flex flex-wrap items-center gap-3 px-2 pt-1">
-              <div className="grow">
-                <Tabs
-                  tabs={TABS}
-                  defaultTab="payable"
-                  onTabChange={(id) => {
-                    setTab(id);
-                    setPage(0);
-                  }}
-                />
-              </div>
-              <div className="w-full sm:w-64">
+          <div className="flex grow flex-col gap-3 overflow-hidden ui-surface p-2">
+            <div className="flex flex-wrap items-center gap-2 px-2 pt-1">
+              <div className="min-w-52 flex-1 sm:max-w-xs">
                 <Input
                   icon={<IconSearch className="size-4 text-slate-400" />}
-                  placeholder="جستجو در عنوان یا طرف‌حساب"
+                  placeholder="جستجو در عنوان"
                   value={text}
                   onChange={(e) => {
                     setText(e.target.value);
@@ -132,6 +135,73 @@ export default function PaymentQueuePage() {
                   }}
                 />
               </div>
+              <div className="w-44">
+                <Dropdown
+                  variant="outline"
+                  items={STATUS_FILTERS}
+                  value={status}
+                  onChange={(value) => change(setStatus)(value as StatusFilter)}
+                />
+              </div>
+              <div className="w-56">
+                <UserPicker
+                  value={requester}
+                  onChange={change(setRequester)}
+                  placeholder="همه ثبت‌کننده‌ها"
+                  source="/finance/requests/requesters"
+                />
+              </div>
+              <div role="group" aria-label="بازه تاریخ" className="flex gap-1 rounded-xl bg-slate-100 p-1">
+                {(
+                  [
+                    ['all', 'همه'],
+                    ['month', 'ماهانه'],
+                    ['range', 'بازه دلخواه'],
+                  ] as const
+                ).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    onClick={() => change(setMode)(value)}
+                    className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium transition ${
+                      mode === value ? 'bg-white text-slate-800 shadow-card' : 'text-slate-500'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {mode === 'month' && (
+                <div className="flex items-center gap-1">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="!px-2"
+                    aria-label="ماه قبل"
+                    onClick={() => change(setMonth)(addMonths(month, -1))}
+                  >
+                    <IconChevronRight className="size-4" />
+                  </Button>
+                  <span className="min-w-28 text-center text-sm font-semibold text-slate-700">
+                    {formatDate(month, 'LLLL yyyy')}
+                  </span>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="!px-2"
+                    aria-label="ماه بعد"
+                    onClick={() => change(setMonth)(addMonths(month, 1))}
+                  >
+                    <IconChevronLeft className="size-4" />
+                  </Button>
+                </div>
+              )}
+              {mode === 'range' && (
+                <>
+                  <DatePickerField label="از تاریخ" value={from} onSelect={change(setFrom)} />
+                  <DatePickerField label="تا تاریخ" value={to} onSelect={change(setTo)} />
+                </>
+              )}
             </div>
 
             <div className="overflow-auto p-2 lg:p-3">
@@ -140,14 +210,15 @@ export default function PaymentQueuePage() {
                 error={error}
                 isLoading={isLoading}
                 isEmpty={(d) => !d?.items.length}
-                emptyMessage={
-                  tab === 'payable'
-                    ? 'صف پرداخت خالی است. همه درخواست‌های تأییدشده پرداخت شده‌اند.'
-                    : 'درخواستی یافت نشد'
-                }
+                emptyMessage="درخواستی یافت نشد"
                 onRetry={refresh}
               >
-                <RequestTable requests={data?.items ?? []} />
+                <PayableTable
+                  requests={data?.items ?? []}
+                  showStatus={status !== 'payable'}
+                  onPay={setPaying}
+                  onView={setViewing}
+                />
 
                 {data?.meta && data.meta.pageCount > 1 && (
                   <div className="pt-6">
@@ -167,14 +238,95 @@ export default function PaymentQueuePage() {
           </div>
         </div>
 
-        <RequestForm
-          key={String(formOpen)}
-          isOpen={formOpen}
-          onClose={() => setFormOpen(false)}
-          onSuccess={refresh}
-          origin={RequestOrigin.FINANCE}
+        {formOpen && <QuickRequestForm onClose={() => setFormOpen(false)} onSaved={refresh} />}
+        {editing && (
+          <QuickRequestForm key={editing.id} editing={editing} onClose={() => setEditing(null)} onSaved={refresh} />
+        )}
+        <ConfirmModal
+          isOpen={removing !== null}
+          onClose={() => setRemoving(null)}
+          onConfirm={async () => {
+            if (!removing) return;
+            try {
+              await remove.submit(removing.id);
+              toast.success('درخواست حذف شد');
+              refresh();
+            } catch (error) {
+              toast.error((error as Error)?.message ?? 'حذف انجام نشد');
+            }
+            setRemoving(null);
+          }}
+          title="حذف درخواست"
+          message={`«${removing?.title ?? ''}» حذف شود؟`}
+          confirmButtonText="حذف"
+          cancelButtonText="بازگشت"
         />
+        {viewing && (
+          <PayableView
+            request={viewing}
+            onClose={() => setViewing(null)}
+            onEdit={() => {
+              setViewing(null);
+              setEditing(viewing);
+            }}
+            onRemove={() => {
+              setViewing(null);
+              setRemoving(viewing);
+            }}
+            onPay={() => {
+              setViewing(null);
+              setPaying(viewing);
+            }}
+          />
+        )}
+        {paying && <PayRequest request={paying} onClose={() => setPaying(null)} onPaid={refresh} />}
       </DashbaordLayout>
     </RoleProtectedRoute>
+  );
+}
+
+/** Paying is recording a ledger entry against the request; there may be several. */
+function PayRequest({
+  request,
+  onClose,
+  onPaid,
+}: {
+  request: PaymentRequest;
+  onClose: () => void;
+  onPaid: () => void;
+}) {
+  const { data } = usePaymentRequest(request.id);
+  const link = useLinkCashTransaction();
+
+  if (!data) return null;
+
+  // A foreign amount is not what leaves the rial account.
+  const total = data.currency === Currency.IRR ? Number(data.amountMinor) : 0;
+  const paid = (request.transactions ?? []).reduce((sum, t) => sum + t.amount, 0);
+  const due = total ? Math.max(total - paid, 0) : undefined;
+
+  return (
+    <TransactionForm
+      isOpen
+      onClose={onClose}
+      prefill={{
+        amount: due || undefined,
+        request: <PayableDetails request={request} />,
+        settle: { due },
+      }}
+      onSaved={async (cashTransactionId, settles) => {
+        if (!cashTransactionId) return;
+        try {
+          await link.submit({
+            id: request.id,
+            cashTransactionId,
+            settles: !!settles,
+          });
+          onPaid();
+        } catch (error) {
+          toast.error((error as Error)?.message ?? 'تراکنش ثبت شد، اما به درخواست وصل نشد');
+        }
+      }}
+    />
   );
 }

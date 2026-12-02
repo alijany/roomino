@@ -6,6 +6,8 @@ import {
   Property,
   types,
 } from '@mikro-orm/core';
+import { CashCategoryEntity } from '../../cashbook/entities/cash-category.entity';
+import { CashCounterpartyEntity } from '../../cashbook/entities/cash-counterparty.entity';
 import { BaseEntity } from '../../libs/orm/orm.entity.base';
 import { UserEntity } from '../../user/user.entity';
 import {
@@ -32,11 +34,19 @@ export class RecurringExpenseEntity extends BaseEntity {
   @Property()
   title: string;
 
-  @ManyToOne(() => VendorEntity)
-  vendor: VendorEntity;
+  /** طرف‌حساب and سرفصل are the cash ledger's. */
+  @ManyToOne(() => CashCounterpartyEntity, { nullable: true })
+  counterparty?: CashCounterpartyEntity;
 
-  @ManyToOne(() => ExpenseCategoryEntity)
-  category: ExpenseCategoryEntity;
+  @ManyToOne(() => CashCategoryEntity, { nullable: true })
+  cashCategory?: CashCategoryEntity;
+
+  /** Only set on schedules made before the cash ledger's lists were used. */
+  @ManyToOne(() => VendorEntity, { nullable: true })
+  vendor?: VendorEntity;
+
+  @ManyToOne(() => ExpenseCategoryEntity, { nullable: true })
+  category?: ExpenseCategoryEntity;
 
   @ManyToOne(() => PayeeAccountEntity, { nullable: true })
   payeeAccount?: PayeeAccountEntity;
@@ -67,6 +77,10 @@ export class RecurringExpenseEntity extends BaseEntity {
    */
   @Enum({ items: () => BillingCalendar, default: BillingCalendar.GREGORIAN })
   calendar: BillingCalendar = BillingCalendar.GREGORIAN;
+
+  /** When the subscription or contract began. */
+  @Property({ columnType: 'timestamptz', nullable: true })
+  startDate?: Date;
 
   @Property({ columnType: 'timestamptz' })
   nextDueDate: Date;

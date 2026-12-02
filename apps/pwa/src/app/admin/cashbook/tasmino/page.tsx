@@ -12,6 +12,7 @@ import { useRef, useState } from 'react';
 import { toast } from 'react-toastify';
 import { useImportTasmino } from '../cashbook.api';
 import { TasminoBatch, TasminoImportResult } from '../cashbook.types';
+import { jalaliDate } from '../cashbook.util';
 
 const fa = (n: number) => n.toLocaleString('fa-IR');
 
@@ -130,6 +131,7 @@ export default function CashbookTasminoImportPage() {
                     rows={preview.batches}
                     rowKey={(b) => `${b.account}-${b.reference}-${b.kind}-${b.official}`}
                     columns={[
+                      { key: 'date', header: 'تاریخ', render: (b) => <span className="tabular-nums">{jalaliDate(b.date)}</span> },
                       { key: 'total', header: 'مبلغ (تومان)', render: (b) => <span className="font-semibold tabular-nums">{formatMoney(b.totalRial, { withUnit: false })}</span> },
                       { key: 'account', header: 'حساب', render: (b) => b.account },
                       { key: 'kind', header: 'نوع', render: (b) => (b.kind === 'withdraw' ? 'تسویه ناشرین' : 'هزینه متفرقه') },

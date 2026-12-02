@@ -2,17 +2,18 @@ import { EntityRepository, FilterQuery, QueryOrder } from '@mikro-orm/core';
 import { InjectRepository } from '@mikro-orm/nestjs';
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { BaseRepositoryService } from '../../libs/orm/orm.repository.service.base';
+import { CashCategoryEntity } from '../../cashbook/entities/cash-category.entity';
+import { CashCounterpartyEntity } from '../../cashbook/entities/cash-counterparty.entity';
+import { CashKind } from '../../cashbook/cashbook.constants';
 import { UserEntity } from '../../user/user.entity';
 import {
   CreateRecurringExpenseDto,
   ListRecurringDto,
   UpdateRecurringExpenseDto,
 } from '../dtos/vendor.dto';
-import { ExpenseCategoryEntity } from '../entities/expense-category.entity';
 import { PayeeAccountEntity } from '../entities/payee-account.entity';
 import { PaymentSourceEntity } from '../entities/payment-source.entity';
 import { RecurringExpenseEntity } from '../entities/recurring-expense.entity';
-import { VendorEntity } from '../entities/vendor.entity';
 import { BillingCalendar } from '../finance.constants';
 import {
   advanceDueDate,
@@ -80,6 +81,8 @@ export class RecurringExpenseService extends BaseRepositoryService<RecurringExpe
         populate: [
           'vendor',
           'category',
+          'counterparty',
+          'cashCategory',
           'owner',
           'payeeAccount',
           'defaultPaymentSource',
@@ -100,6 +103,8 @@ export class RecurringExpenseService extends BaseRepositoryService<RecurringExpe
         populate: [
           'vendor',
           'category',
+          'counterparty',
+          'cashCategory',
           'owner',
           'payeeAccount',
           'defaultPaymentSource',
@@ -114,13 +119,45 @@ export class RecurringExpenseService extends BaseRepositoryService<RecurringExpe
     return schedule;
   }
 
+  /** What the form offers: the cash ledger's counterparties and spending سرفصل‌ها. */
+  async formOptions() {
+    const [counterparties, categories] = await Promise.all([
+      this.em.find(
+        CashCounterpartyEntity,
+        { active: true },
+        { orderBy: { name: 'ASC' } },
+      ),
+      this.em.find(
+        CashCategoryEntity,
+        { active: true, direction: CashKind.OUT },
+        { orderBy: { sortOrder: 'ASC' } },
+      ),
+    ]);
+
+    return {
+      counterparties: counterparties.map(({ id, name }) => ({ id, name })),
+      categories: categories.map((c) => ({
+        id: c.id,
+        code: c.code,
+        name: c.name,
+        groupName: c.groupName,
+      })),
+    };
+  }
+
   // --- writes ---------------------------------------------------------------
 
   async createSchedule(dto: CreateRecurringExpenseDto, callerId: number) {
     return this.create({
       title: dto.title,
-      vendor: this.em.getReference(VendorEntity, dto.vendorId),
-      category: this.em.getReference(ExpenseCategoryEntity, dto.categoryId),
+      counterparty: this.em.getReference(
+        CashCounterpartyEntity,
+        dto.counterpartyId,
+      ),
+      cashCategory: this.em.getReference(
+        CashCategoryEntity,
+        dto.cashCategoryId,
+      ),
       payeeAccount: dto.payeeAccountId
         ? this.em.getReference(PayeeAccountEntity, dto.payeeAccountId)
         : undefined,
@@ -131,7 +168,8 @@ export class RecurringExpenseService extends BaseRepositoryService<RecurringExpe
       currency: dto.currency,
       cycle: dto.cycle,
       cycleDays: dto.cycleDays,
-      calendar: dto.calendar ?? BillingCalendar.GREGORIAN,
+      calendar: dto.calendar ?? BillingCalendar.JALALI,
+      startDate: dto.startDate ? new Date(dto.startDate) : undefined,
       nextDueDate: new Date(dto.nextDueDate),
       endDate: dto.endDate ? new Date(dto.endDate) : undefined,
       reminderDays: dto.reminderDays ?? [30, 14, 7, 1],
@@ -147,11 +185,12 @@ export class RecurringExpenseService extends BaseRepositoryService<RecurringExpe
     await this.getOrFail(id);
 
     const {
-      vendorId,
-      categoryId,
+      counterpartyId,
+      cashCategoryId,
       payeeAccountId,
       defaultPaymentSourceId,
       ownerId,
+      startDate,
       nextDueDate,
       endDate,
       ...rest
@@ -161,12 +200,22 @@ export class RecurringExpenseService extends BaseRepositoryService<RecurringExpe
       { id },
       {
         ...rest,
-        ...(vendorId
-          ? { vendor: this.em.getReference(VendorEntity, vendorId) }
-          : {}),
-        ...(categoryId
+        ...(counterpartyId
           ? {
-              category: this.em.getReference(ExpenseCategoryEntity, categoryId),
+              counterparty: this.em.getReference(
+                CashCounterpartyEntity,
+                counterpartyId,
+              ),
+              vendor: null,
+            }
+          : {}),
+        ...(cashCategoryId
+          ? {
+              cashCategory: this.em.getReference(
+                CashCategoryEntity,
+                cashCategoryId,
+              ),
+              category: null,
             }
           : {}),
         ...(payeeAccountId !== undefined
@@ -189,6 +238,7 @@ export class RecurringExpenseService extends BaseRepositoryService<RecurringExpe
         ...(ownerId
           ? { owner: this.em.getReference(UserEntity, ownerId) }
           : {}),
+        ...(startDate ? { startDate: new Date(startDate) } : {}),
         ...(nextDueDate ? { nextDueDate: new Date(nextDueDate) } : {}),
         ...(endDate !== undefined
           ? { endDate: endDate ? new Date(endDate) : null }
@@ -272,7 +322,14 @@ export class RecurringExpenseService extends BaseRepositoryService<RecurringExpe
     const [schedules] = await this.findAll(
       { active: true } as FilterQuery<RecurringExpenseEntity>,
       {
-        populate: ['vendor', 'category', 'owner', 'payeeAccount'] as never,
+        populate: [
+          'vendor',
+          'category',
+          'counterparty',
+          'cashCategory',
+          'owner',
+          'payeeAccount',
+        ] as never,
       },
     );
 
@@ -324,7 +381,10 @@ export class RecurringExpenseService extends BaseRepositoryService<RecurringExpe
       {
         id: schedule.id,
         title: schedule.title,
-        vendorName: schedule.vendor.name,
+        vendorName:
+          schedule.counterparty?.name ??
+          schedule.vendor?.name ??
+          schedule.title,
         amountMinor: readBigint(schedule.amountMinor),
         currency: schedule.currency,
       },

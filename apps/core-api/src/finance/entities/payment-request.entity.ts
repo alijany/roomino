@@ -8,6 +8,7 @@ import {
   Property,
   Unique,
   types,
+  Opt,
 } from '@mikro-orm/core';
 import { BaseEntity } from '../../libs/orm/orm.entity.base';
 import { Role } from '../../roles/roles.constants';
@@ -19,6 +20,8 @@ import {
   PaymentRequestStatus,
   RequestOrigin,
 } from '../finance.constants';
+import { CashCategoryEntity } from '../../cashbook/entities/cash-category.entity';
+import { CashCounterpartyEntity } from '../../cashbook/entities/cash-counterparty.entity';
 import { ApprovalStepEntity } from './approval-step.entity';
 import { ExpenseCategoryEntity } from './expense-category.entity';
 import { PayeeAccountEntity } from './payee-account.entity';
@@ -56,6 +59,13 @@ export class PaymentRequestEntity extends BaseEntity {
 
   @ManyToOne(() => ExpenseCategoryEntity, { nullable: true })
   category?: ExpenseCategoryEntity;
+
+  /** Set instead of `category` / `vendor` on requests made by a recurring expense. */
+  @ManyToOne(() => CashCategoryEntity, { nullable: true })
+  cashCategory?: CashCategoryEntity;
+
+  @ManyToOne(() => CashCounterpartyEntity, { nullable: true })
+  counterparty?: CashCounterpartyEntity;
 
   // --- amount ---------------------------------------------------------------
 
@@ -112,6 +122,10 @@ export class PaymentRequestEntity extends BaseEntity {
   /** IBAN / SWIFT / PayPal address / anything else, for foreign payees. */
   @Property({ nullable: true })
   payeeAccountDetails?: string;
+
+  /** The payment is to go through the official books. */
+  @Property({ default: false })
+  official: boolean & Opt = false;
 
   // --- online account top-up ------------------------------------------------
   // Used when destinationKind is ONLINE_ACCOUNT: "put credit on our account at

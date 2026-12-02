@@ -56,6 +56,9 @@ export function toListItem(
     vendor: request.vendor
       ? { id: request.vendor.id, name: request.vendor.name }
       : undefined,
+    cashCategory: request.cashCategory
+      ? { id: request.cashCategory.id, name: request.cashCategory.name }
+      : undefined,
     destinationKind: request.destinationKind,
     recurringSourceId: request.recurringSource?.id,
     submittedAt: request.submittedAt,
@@ -156,12 +159,14 @@ export function toRecurringView(schedule: RecurringExpenseEntity) {
   return {
     id: schedule.id,
     title: schedule.title,
+    counterparty: schedule.counterparty
+      ? { id: schedule.counterparty.id, name: schedule.counterparty.name }
+      : undefined,
+    cashCategory: schedule.cashCategory
+      ? { id: schedule.cashCategory.id, name: schedule.cashCategory.name }
+      : undefined,
     vendor: schedule.vendor
-      ? {
-          id: schedule.vendor.id,
-          name: schedule.vendor.name,
-          kind: schedule.vendor.kind,
-        }
+      ? { id: schedule.vendor.id, name: schedule.vendor.name }
       : undefined,
     category: schedule.category
       ? { id: schedule.category.id, name: schedule.category.name }
@@ -181,6 +186,7 @@ export function toRecurringView(schedule: RecurringExpenseEntity) {
     cycle: schedule.cycle,
     cycleDays: schedule.cycleDays,
     calendar: schedule.calendar,
+    startDate: schedule.startDate,
     nextDueDate: schedule.nextDueDate,
     endDate: schedule.endDate,
     reminderDays: schedule.reminderDays,

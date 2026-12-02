@@ -26,6 +26,8 @@ import { UploadAttachmentDto } from '../dtos/finance-settings.dto';
 import {
   ApprovalPreviewDto,
   CreatePaymentRequestDto,
+  QuickPaymentRequestDto,
+  LinkCashTransactionDto,
   DecisionDto,
   ListPaymentRequestsDto,
   ReasonRequiredDto,
@@ -71,7 +73,47 @@ export class PaymentRequestController {
   ) {
     const { items, meta } = await this.requests.listForUser(user, query);
 
-    return { items: items.map(toListItem), meta };
+    const paid = await this.requests.cashTransactionsFor(
+      items.map((request) => request.id),
+    );
+
+    // The list shows the pictures themselves, so it carries their links.
+    const rows = await Promise.all(
+      items.map(async (request) => ({
+        ...toListItem(request),
+        description: request.description,
+        payeeAccountHolder: request.payeeAccountHolder,
+        payeeAccountDetails: request.payeeAccountDetails,
+        official: request.official,
+        transactions: paid
+          .filter((t) => t.paymentRequest.id === request.id)
+          .map((t) => {
+            // The ledger's own rule: unofficial entries show only to some.
+            const open =
+              this.requests.hasRole(user, Role.ADMIN) ||
+              (t.official && this.requests.hasRole(user, Role.FINANCE)) ||
+              this.requests.hasRole(user, Role.SENIOR_FINANCE);
+            return {
+              id: t.id,
+              date: t.date,
+              amount: Number(t.amount),
+              account: open ? t.account.name : null,
+              category: open ? t.category?.name ?? null : null,
+              counterparty: open ? t.counterparty?.name ?? null : null,
+              reference: open ? t.reference ?? null : null,
+            };
+          }),
+        files: await Promise.all(
+          request.attachments.getItems().map(async (attachment) => ({
+            id: attachment.id,
+            url: await this.attachments.signedUrl(attachment),
+            mimeType: attachment.mimeType,
+          })),
+        ),
+      })),
+    );
+
+    return { items: rows, meta };
   }
 
   /**
@@ -98,6 +140,42 @@ export class PaymentRequestController {
     );
 
     return { amountRial, chain, requiresApproval: chain.length > 0 };
+  }
+
+  @Get('requesters')
+  @Roles(Role.FINANCE, Role.ADMIN)
+  async requesters(@Query('text') text?: string) {
+    const people = await this.requests.requesters(text);
+
+    return {
+      items: people.map((u) => ({
+        id: u.id,
+        name: u.name,
+        personnelCode: null,
+        jobTitle: null,
+        profilePicture: u.profilePicture ?? null,
+      })),
+    };
+  }
+
+  @Patch(':id/quick')
+  @Roles(Role.FINANCE, Role.ADMIN)
+  async updateQuick(
+    @Param('id', ParseIntPipe) id: number,
+    @Body(NormalizeNumbersPipe) dto: QuickPaymentRequestDto,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return toListItem(await this.requests.updateQuick(id, user, dto));
+  }
+
+  @Delete(':id/quick')
+  @Roles(Role.FINANCE, Role.ADMIN)
+  async removeQuick(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() user: UserEntity,
+  ) {
+    await this.requests.removeQuick(id, user);
+    return { success: true };
   }
 
   @Get(':id')
@@ -170,6 +248,32 @@ export class PaymentRequestController {
     const [entries] = await this.activity.listForRequest(id);
 
     return { items: entries.map(toActivityView) };
+  }
+
+  @Post('quick')
+  @Roles(Role.FINANCE, Role.ADMIN)
+  async createQuick(
+    @Body(NormalizeNumbersPipe) dto: QuickPaymentRequestDto,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return toListItem(await this.requests.createQuick(user, dto));
+  }
+
+  @Post(':id/transactions')
+  @Roles(Role.FINANCE, Role.ADMIN)
+  async linkTransaction(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: LinkCashTransactionDto,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return toListItem(
+      await this.requests.linkCashTransaction(
+        id,
+        user,
+        dto.cashTransactionId,
+        dto.settles,
+      ),
+    );
   }
 
   @Post()

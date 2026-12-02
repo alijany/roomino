@@ -8,6 +8,7 @@ import {
   Property,
   types,
 } from '@mikro-orm/core';
+import { PaymentRequestEntity } from '../../finance/entities/payment-request.entity';
 import { BaseEntity } from '../../libs/orm/orm.entity.base';
 import { UserEntity } from '../../user/user.entity';
 import { CashKind } from '../cashbook.constants';
@@ -59,6 +60,10 @@ export class CashTransactionEntity extends BaseEntity {
 
   @Property({ nullable: true, length: 500 })
   description?: string;
+
+  /** Set when this was recorded to pay a request; one request may take several. */
+  @ManyToOne(() => PaymentRequestEntity, { nullable: true })
+  paymentRequest?: PaymentRequestEntity;
 
   /** Bank tracking number or invoice number. */
   @Property({ nullable: true })

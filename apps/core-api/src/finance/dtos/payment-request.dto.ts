@@ -126,6 +126,35 @@ export class CreatePaymentRequestDto {
   origin?: RequestOrigin;
 }
 
+/** Management's short form: pictures and a note, or a title and an amount. */
+export class QuickPaymentRequestDto {
+  @IsOptional() @IsString() @MaxLength(200) accountName?: string;
+  @IsOptional() @IsString() @MaxLength(100) accountNumber?: string;
+  @IsOptional() @IsString() @MaxLength(200) title?: string;
+  @IsOptional() @IsString() @MaxLength(2000) description?: string;
+  @IsOptional() @IsBoolean() official?: boolean;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ message: 'مبلغ باید عدد صحیح باشد' })
+  @Min(1, { message: 'مبلغ باید بزرگ‌تر از صفر باشد' })
+  amountMinor?: number;
+
+  @IsOptional()
+  @IsEnum(Currency, { message: 'واحد پول نامعتبر است' })
+  currency?: Currency;
+}
+
+export class LinkCashTransactionDto {
+  @Type(() => Number)
+  @IsInt()
+  cashTransactionId: number;
+
+  /** This payment finishes the request; otherwise more are to come. */
+  @IsBoolean()
+  settles: boolean;
+}
+
 export class UpdatePaymentRequestDto {
   @IsOptional() @IsString() @IsNotEmpty() @MaxLength(200) title?: string;
   @IsOptional() @IsString() @MaxLength(2000) description?: string;
@@ -182,6 +211,9 @@ export class ListPaymentRequestsDto {
   @IsOptional() @IsString() text?: string;
   @IsOptional() @IsISO8601() from?: string;
   @IsOptional() @IsISO8601() to?: string;
+  @IsOptional() @IsISO8601() createdFrom?: string;
+  @IsOptional() @IsISO8601() createdTo?: string;
+  @IsOptional() @Type(() => Number) @IsInt() requesterId?: number;
 
   /** Only requests already past their deadline. */
   @IsOptional()

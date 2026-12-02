@@ -47,6 +47,12 @@ export class RecurringExpenseController {
     return { items: items.map(toRecurringView), meta };
   }
 
+  @Get('options')
+  @Roles(Role.FINANCE, Role.ADMIN, Role.PERSONNEL)
+  options() {
+    return this.recurring.formOptions();
+  }
+
   @Get(':id')
   @Roles(Role.FINANCE, Role.ADMIN, Role.PERSONNEL)
   async detail(@Param('id', ParseIntPipe) id: number) {

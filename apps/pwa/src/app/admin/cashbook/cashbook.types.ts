@@ -74,6 +74,7 @@ export interface CashTransaction {
   tags: Array<{ id: number; name: string }>;
   voided: boolean;
   voidReason: string | null;
+  paymentRequest?: { id: number; title: string } | null;
 }
 
 export interface CashTransactionList {
@@ -221,6 +222,8 @@ export interface CashDaily {
 export interface TasminoBatch {
   account: string;
   reference: string;
+  /** The day it is booked on: the earliest payment's date. */
+  date: string;
   kind: 'withdraw' | 'deposit';
   official: boolean;
   count: number;

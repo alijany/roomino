@@ -5,11 +5,9 @@ import {
   IconBuildingBank,
   IconArrowsExchange,
   IconBook2,
-  IconBuildingStore,
   IconCategory2,
   IconFileImport,
   IconCashBanknote,
-  IconChartPie,
   IconCalendarCog,
   IconCalendarStats,
   IconChecklist,
@@ -114,12 +112,6 @@ export const RouteItems = {
   },
 
   // --- Finance & External Payments -----------------------------------------
-  financeDashboard: {
-    href: "/admin/finance",
-    label: "پیشخوان مالی",
-    roles: [Role.FINANCE, Role.ADMIN, Role.PERSONNEL],
-    icon: <IconChartPie className="size-5" />
-  },
   myPayslips: {
     href: "/dashboard/payslips",
     label: "فیش حقوقی من",
@@ -140,27 +132,15 @@ export const RouteItems = {
   },
   financeQueue: {
     href: "/admin/finance/queue",
-    label: "صف پرداخت",
+    label: "درخواست‌های پرداختنی",
     roles: [Role.FINANCE, Role.ADMIN],
     icon: <IconCashBanknote className="size-5" />
-  },
-  financeVendors: {
-    href: "/admin/finance/vendors",
-    label: "طرف‌حساب‌ها",
-    roles: [Role.FINANCE, Role.ADMIN, Role.PERSONNEL],
-    icon: <IconBuildingStore className="size-5" />
   },
   financeRecurring: {
     href: "/admin/finance/recurring",
     label: "هزینه‌های دوره‌ای",
     roles: [Role.FINANCE, Role.ADMIN, Role.PERSONNEL],
     icon: <IconRepeat className="size-5" />
-  },
-  financeReports: {
-    href: "/admin/finance/reports",
-    label: "گزارش‌های مالی",
-    roles: [Role.FINANCE, Role.ADMIN, Role.PERSONNEL],
-    icon: <IconReportMoney className="size-5" />
   },
   financeSources: {
     href: "/admin/finance/sources",
@@ -307,13 +287,6 @@ export const RouteItems = {
     icon: <IconFileImport className="size-5" />
   },
 
-  financeSettings: {
-    href: "/admin/finance/settings",
-    label: "تنظیمات مالی",
-    roles: [Role.ADMIN, Role.SENIOR_FINANCE, Role.PERSONNEL],
-    icon: <IconSettings className="size-5" />
-  },
-
   payroll: {
     href: "/admin/financial/payroll",
     label: "حقوق و دستمزد",
@@ -357,19 +330,17 @@ export const routeGroups: RouteGroup[] = [
       RouteItems.attendanceMyReport,
     ]
   },
-  // Hidden for now — re-add the group below to bring "درخواست‌ها و تأییدها"
-  // back to the personal sidebar.
-  // {
-  //   id: "finance",
-  //   workspace: "personal",
-  //   label: "درخواست‌ها و تأییدها",
-  //   description: "درخواست‌های پرداخت من و کارهای در انتظار تأیید",
-  //   icon: <IconReceipt className="size-5" />,
-  //   routes: [
-  //     RouteItems.financeMyRequests,
-  //     RouteItems.financeApprovals,
-  //   ]
-  // },
+  {
+    id: "finance",
+    workspace: "personal",
+    label: "درخواست‌ها و تأییدها",
+    description: "درخواست‌های پرداخت من و کارهای در انتظار تأیید",
+    icon: <IconReceipt className="size-5" />,
+    routes: [
+      RouteItems.financeMyRequests,
+      RouteItems.financeApprovals,
+    ]
+  },
   {
     id: "advance-request",
     workspace: "personal",
@@ -401,18 +372,12 @@ export const routeGroups: RouteGroup[] = [
     id: "finance-management",
     workspace: "management",
     label: "مدیریت مالی",
-    description: "حقوق و دستمزد و درخواست‌های مساعده",
+    description: "درخواست‌های پرداخت، حقوق و دستمزد و مساعده",
     icon: <IconCashBanknote className="size-5" />,
     routes: [
-      // Hidden for now — add these back to bring the payments screens into the
-      // sidebar. The pages themselves still work at their addresses.
-      // RouteItems.financeDashboard,
-      // RouteItems.financeQueue,
-      // RouteItems.financeVendors,
-      // RouteItems.financeRecurring,
-      // RouteItems.financeReports,
-      // RouteItems.financeSources,
-      // RouteItems.financeSettings,
+      RouteItems.financeQueue,
+      RouteItems.financeRecurring,
+      RouteItems.financeSources,
       RouteItems.payroll,
       RouteItems.payrollSettings,
       RouteItems.salaryHistory,

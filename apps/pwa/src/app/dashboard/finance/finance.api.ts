@@ -152,6 +152,67 @@ export function useApprovalPreview() {
 
 // --- attachments ------------------------------------------------------------
 
+export function useCreateQuickRequest() {
+  return useSwrMutationHelper(
+    useSWRMutation(
+      '/finance/requests/quick',
+      postFetcher<
+        {
+          title?: string;
+          description?: string;
+          amountMinor?: number;
+          currency?: string;
+          accountName?: string;
+          accountNumber?: string;
+          official?: boolean;
+        },
+        PaymentRequest
+      >
+    )
+  );
+}
+
+export function useLinkCashTransaction() {
+  return useSwrMutationHelper(
+    useSWRMutation(
+      '/finance/requests/transactions',
+      (_key: string, { arg }: { arg: { id: number; cashTransactionId: number; settles: boolean } }) =>
+        postFetcher<{ cashTransactionId: number; settles: boolean }, PaymentRequest>(
+          `/finance/requests/${arg.id}/transactions`,
+          { arg: { cashTransactionId: arg.cashTransactionId, settles: arg.settles } }
+        )
+    )
+  );
+}
+
+export function useUpdateQuickRequest() {
+  return useSwrMutationHelper(
+    useSWRMutation(
+      '/finance/requests/quick/update',
+      (_key: string, { arg }: { arg: { id: number; data: Record<string, unknown> } }) =>
+        patchFetcher<Record<string, unknown>, PaymentRequest>(`/finance/requests/${arg.id}/quick`, { arg: arg.data })
+    )
+  );
+}
+
+export function useRemoveQuickRequest() {
+  return useSwrMutationHelper(
+    useSWRMutation('/finance/requests/quick/remove', (_key: string, { arg }: { arg: number }) =>
+      deleteFetcher<{ success: boolean }>(`/finance/requests/${arg}/quick`)
+    )
+  );
+}
+
+export function useUploadQuickAttachment() {
+  return useSwrMutationHelper(
+    useSWRMutation('/finance/requests/quick/attachments', (_key: string, { arg }: { arg: { id: number; file: File } }) => {
+      const formData = new FormData();
+      formData.append('file', arg.file);
+      return fetcher<RequestAttachment>(`/finance/requests/${arg.id}/attachments`, { method: 'POST', body: formData });
+    })
+  );
+}
+
 export function useUploadAttachment(requestId: number) {
   return useSwrMutationHelper(
     useSWRMutation(
@@ -316,6 +377,15 @@ export function useRecurringExpenses(filters?: RecurringFilterDto) {
       withQuery('/admin/finance/recurring', filters as Record<string, never>),
       fetcher
     )
+  );
+}
+
+export function useRecurringOptions() {
+  return useSwrHelper(
+    useSWR<{
+      counterparties: { id: number; name: string }[];
+      categories: { id: number; code: string; name: string; groupName: string }[];
+    }>('/admin/finance/recurring/options', fetcher)
   );
 }
 

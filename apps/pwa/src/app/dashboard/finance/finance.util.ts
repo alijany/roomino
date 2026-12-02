@@ -24,6 +24,9 @@ export function formatJalaliDateTime(value?: string | Date | null): string {
  * Finance has set a rate would be inventing a number.
  */
 export function formatRequestAmount(request: Pick<PaymentRequest, 'amountMinor' | 'currency' | 'amountRial'>): string {
+  // Raised from a picture alone: not known until it is paid.
+  if (!Number(request.amountMinor)) return '—';
+
   if (request.currency === Currency.IRR) {
     return formatMoney(request.amountRial ?? request.amountMinor);
   }

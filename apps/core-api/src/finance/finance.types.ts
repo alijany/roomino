@@ -83,6 +83,7 @@ export interface PaymentRequestListItem {
   dueDate: Date;
   payeeName: string;
   requester: UserSummary;
+  cashCategory?: { id: number; name: string };
   category?: { id: number; name: string };
   vendor?: { id: number; name: string };
   destinationKind: PaymentDestinationKind;

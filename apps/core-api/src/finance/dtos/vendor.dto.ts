@@ -85,11 +85,11 @@ export class CreateRecurringExpenseDto {
 
   @Type(() => Number)
   @IsInt({ message: 'طرف‌حساب را انتخاب کنید' })
-  vendorId: number;
+  counterpartyId: number;
 
   @Type(() => Number)
-  @IsInt({ message: 'دسته هزینه را انتخاب کنید' })
-  categoryId: number;
+  @IsInt({ message: 'سرفصل را انتخاب کنید' })
+  cashCategoryId: number;
 
   @IsOptional() @Type(() => Number) @IsInt() payeeAccountId?: number;
   @IsOptional() @Type(() => Number) @IsInt() defaultPaymentSourceId?: number;
@@ -104,6 +104,10 @@ export class CreateRecurringExpenseDto {
 
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) cycleDays?: number;
   @IsOptional() @IsEnum(BillingCalendar) calendar?: BillingCalendar;
+
+  @IsOptional()
+  @IsISO8601({}, { message: 'تاریخ شروع نامعتبر است' })
+  startDate?: string;
 
   @IsISO8601({}, { message: 'تاریخ سررسید بعدی نامعتبر است' })
   nextDueDate: string;
@@ -126,9 +130,10 @@ export class CreateRecurringExpenseDto {
 }
 
 export class UpdateRecurringExpenseDto {
+  @IsOptional() @IsISO8601() startDate?: string;
   @IsOptional() @IsString() @IsNotEmpty() @MaxLength(200) title?: string;
-  @IsOptional() @Type(() => Number) @IsInt() vendorId?: number;
-  @IsOptional() @Type(() => Number) @IsInt() categoryId?: number;
+  @IsOptional() @Type(() => Number) @IsInt() counterpartyId?: number;
+  @IsOptional() @Type(() => Number) @IsInt() cashCategoryId?: number;
   @IsOptional() @Type(() => Number) @IsInt() payeeAccountId?: number;
   @IsOptional() @Type(() => Number) @IsInt() defaultPaymentSourceId?: number;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) amountMinor?: number;

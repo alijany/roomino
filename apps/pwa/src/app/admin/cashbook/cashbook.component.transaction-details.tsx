@@ -7,11 +7,13 @@ import {
   IconBuildingBank,
   IconCalendar,
   IconHash,
+  IconReceipt,
   IconPencil,
   IconTag,
   IconUser,
   IconX,
 } from '@tabler/icons-react';
+import Link from 'next/link';
 import { ReactNode } from 'react';
 import { KIND_LABELS, MONTH_NAMES } from './cashbook.constants';
 import { CategoryIcon } from './cashbook.icons';
@@ -123,6 +125,14 @@ export function TransactionDetails({
               {tx.kind !== 'transfer' && tx.counterparty && (
                 <Row icon={<IconUser className="size-4" />} label="طرف حساب">
                   {tx.counterparty?.name}
+                </Row>
+              )}
+
+              {tx.paymentRequest && (
+                <Row icon={<IconReceipt className="size-4" />} label="درخواست پرداخت">
+                  <Link href={`/dashboard/finance/requests/${tx.paymentRequest.id}`} className="hover:underline">
+                    {tx.paymentRequest.title}
+                  </Link>
                 </Row>
               )}
 

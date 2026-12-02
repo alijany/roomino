@@ -10,9 +10,8 @@ finance.api.ts                 every SWR hook for the domain
 finance.constants.ts           STATUS_META (label + tone + hint), labels, FINANCE_ROUTES
 finance.util.ts                formatRequestAmount, describeDueDate, isOverdue, formatJalali
 finance.component.*.tsx        shared across the pages below
-page.tsx                       the finance dashboard (KPIs + charts)
-my-requests/  approvals/  queue/  requests/[id]/  vendors/
-recurring/    reports/    sources/  settings/
+my-requests/  approvals/  queue/  requests/[id]/
+recurring/    sources/
 ```
 
 `STATUS_META` is the single source for how a status looks and reads. Add a
@@ -40,15 +39,11 @@ for existing call sites.
 | `approvals` | approver, admin | only what is waiting on *me* right now |
 | `queue` | finance, admin | the payment queue, deadline-ordered, overdue first |
 | `requests/[id]` | scoped | detail, timeline, and every action |
-| `vendors` | finance, admin | the طرف‌حساب directory and their saved accounts |
 | `recurring` | finance, admin | subscription/bill schedules |
-| `reports` | finance, admin | monthly close + CSV export |
 | `sources` | finance | the company's own accounts |
-| `settings` | admin | the approval matrix |
 | `/dashboard/admin/financial/payroll` | admin | one month's pay for everyone (the month is in the address): generate lines, enter a person's inputs and see the figures, recalculate, finalise; «لیست بیمه» opens the month's insurance list (shares, who bears the worker's, paid/unpaid one by one or in bulk, Excel) |
 | `/dashboard/admin/financial/salary-history` | admin | every salary change, newest first; record one (type the salary or the percent), a group raise with a preview, proposals for a meeting (badge «پیشنهادی», edit, confirm one or all), delete a proposal or a person's latest confirmed change |
 | `/dashboard/admin/financial/payroll-settings` | admin | the legal payroll parameters per Jalali year: grouped inputs, «رسمی / ویرایش‌شده», start a year from the official figures or another year |
-| `/dashboard/finance` | finance, admin | KPIs, trend, breakdowns, upcoming |
 
 The employee surface and the Finance surface are deliberately different
 screens. Don't merge them.
@@ -130,35 +125,9 @@ approvals for an approver, the payment queue for finance, otherwise my-requests.
 With one slot to spend, approvals win for a user holding both — they are what
 blocks someone else. Finance reaches the queue through the hamburger.
 
-## Charts
-
-`finance.component.charts.tsx`. Two validated categorical slots — blue
-`#2a78d6` / orange `#eb6834` — used **only** for the domestic/foreign split;
-everything else is a single-hue magnitude comparison, so there is no hue to
-misread. Both were run through the dataviz palette validator (CVD separation,
-contrast vs a white surface).
-
-Deliberate choices worth keeping:
-
-- **No donut for the category breakdown.** Long Persian category names and
-  seven slices is where pie charts fail; a horizontal ranked bar answers "what
-  cost the most" directly.
-- **Every chart has a table view** behind the toggle — that is how exact figures
-  and screen readers get the same data, not a nice-to-have.
-- **`changePercent` is `null`, not `0`, with no prior period.** "+100%" off a
-  zero baseline is a lie, so the tile renders no delta at all.
-- Totals on the queue page exclude foreign amounts and say so; summing mixed
-  currencies would invent a number.
-
-The reports page's month picker shows **Jalali** months but sends Gregorian
-year/month, because that is what the API ranges on.
-
 ## Shared pieces this domain introduced
 
 `Badge` (`@/ui/atoms`) · `Table` and `DatePickerField`/`DateRangePicker`
 (`@/ui/molecules`) · `buildQuery`/`withQuery` (`@/libs/api/api.util.query`) ·
 `formatMoney` / `formatMoneyCompact`. Reuse them rather than adding a second
 variant.
-
-The CSV export cannot be a plain `<a href>` — the endpoint is authenticated, so
-`reports/page.tsx` fetches it with the bearer token and hands the browser a blob.

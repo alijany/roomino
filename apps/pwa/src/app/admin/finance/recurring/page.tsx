@@ -5,19 +5,20 @@ import { RouteItems } from '@/components/dashboard/dashboard.constants.route-gro
 import { DashbaordLayout } from '@/components/dashboard/dashboard.layout';
 import { formatForeign, formatMoney } from '@/libs/format/format.util';
 import { cn } from '@/libs/style/style.util.helpers';
-import { Button, CurrencyInput, Dropdown, Input, Modal } from '@/ui/atoms';
+import { Button, CurrencyInput, Dropdown, Input, Modal, ToggleSwitch } from '@/ui/atoms';
 import { Badge } from '@/ui/atoms/ui.badge';
 import { DataView, DatePickerField, Table, TableColumn } from '@/ui/molecules';
 import { ConfirmModal } from '@/ui/molecules/confirm-modal';
 import { IconPlus, IconRepeat, IconX } from '@tabler/icons-react';
-import { useState } from 'react';
+import { MultiPicker } from '@/app/admin/cashbook/cashbook.component.multi-picker';
+import { ReactNode, useState } from 'react';
 import { toast } from 'react-toastify';
 import {
   useCreateRecurring,
   useDeleteRecurring,
-  useExpenseCategories,
   useRecurringExpenses,
-  useVendors,
+  useRecurringOptions,
+  useUpdateRecurring,
 } from '@/app/dashboard/finance/finance.api';
 import {
   BILLING_CALENDAR_LABELS,
@@ -41,9 +42,13 @@ import { describeDueDate, formatJalali } from '@/app/dashboard/finance/finance.u
 export default function RecurringPage() {
   const [formOpen, setFormOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<RecurringExpense | null>(null);
+  const [viewingId, setViewingId] = useState<number | null>(null);
+  const [editing, setEditing] = useState<RecurringExpense | null>(null);
 
   const { data, error, isLoading, refresh } = useRecurringExpenses({ limit: 50 });
   const remove = useDeleteRecurring();
+  const viewing = data?.items.find((item) => item.id === viewingId) ?? null;
+  const update = useUpdateRecurring();
 
   const act = async (fn: () => Promise<unknown>, message: string) => {
     try {
@@ -63,8 +68,8 @@ export default function RecurringPage() {
         <div className="flex flex-col gap-0.5">
           <span className="font-medium text-slate-800">{row.title}</span>
           <span className="text-xs text-slate-500">
-            {row.vendor?.name}
-            {row.category ? ` · ${row.category.name}` : ''}
+            {row.counterparty?.name ?? row.vendor?.name}
+            {(row.cashCategory ?? row.category) ? ` · ${(row.cashCategory ?? row.category)?.name}` : ''}
           </span>
         </div>
       ),
@@ -72,9 +77,8 @@ export default function RecurringPage() {
     {
       key: 'amount',
       header: 'مبلغ هر دوره',
-      numeric: true,
       render: (row) => (
-        <span className="font-semibold text-slate-800">
+        <span className="whitespace-nowrap font-semibold tabular-nums text-slate-800">
           {row.currency === Currency.IRR
             ? formatMoney(row.amountRial ?? row.amountMinor)
             : formatForeign(row.amountMinor, row.currency)}
@@ -82,27 +86,11 @@ export default function RecurringPage() {
       ),
     },
     {
-      key: 'cycle',
-      header: 'دوره',
-      render: (row) => (
-        <span className="text-slate-600">
-          {RECURRENCE_CYCLE_LABELS[row.cycle]}
-          {row.cycle === RecurrenceCycle.CUSTOM_DAYS && row.cycleDays
-            ? ` (${row.cycleDays.toLocaleString('fa-IR')} روز)`
-            : ''}
-          <span className="mr-1 text-xs text-slate-400">
-            {BILLING_CALENDAR_LABELS[row.calendar]}
-          </span>
-        </span>
-      ),
-    },
-    {
       key: 'next',
       header: 'سررسید بعدی',
-      numeric: true,
       render: (row) => (
         <div className="flex flex-col items-start gap-0.5">
-          <span className="text-slate-700">{formatJalali(row.nextDueDate)}</span>
+          <span className="tabular-nums text-slate-700">{formatJalali(row.nextDueDate)}</span>
           <span className="text-xs text-slate-500">
             {describeDueDate({ dueDate: row.nextDueDate, status: 'approved' as never })}
           </span>
@@ -112,9 +100,7 @@ export default function RecurringPage() {
     {
       key: 'owner',
       header: 'مسئول',
-      render: (row) => (
-        <span className="text-slate-600">{row.owner?.name || '—'}</span>
-      ),
+      render: (row) => <span className="whitespace-nowrap text-slate-600">{row.owner?.name || '—'}</span>,
     },
     {
       key: 'state',
@@ -129,16 +115,16 @@ export default function RecurringPage() {
     },
     {
       key: 'actions',
-      header: 'اقدام',
+      header: 'عملیات',
+      headerClassName: 'text-left',
       render: (row) => (
-        <div className="flex flex-wrap gap-1">
+        <div className="flex justify-end">
           <Button
             variant="outline"
             size="sm"
-            className="border-none text-rose-500"
-            onClick={() => setPendingDelete(row)}
+                        onClick={() => setViewingId(row.id)}
           >
-            حذف
+            مشاهده
           </Button>
         </div>
       ),
@@ -186,11 +172,32 @@ export default function RecurringPage() {
           </div>
         </div>
 
-        <RecurringForm
-          isOpen={formOpen}
-          onClose={() => setFormOpen(false)}
-          onSaved={refresh}
-        />
+        {formOpen && <RecurringForm onClose={() => setFormOpen(false)} onSaved={refresh} />}
+        {editing && (
+          <RecurringForm key={editing.id} schedule={editing} onClose={() => setEditing(null)} onSaved={refresh} />
+        )}
+
+        {viewing && (
+          <RecurringView
+            schedule={viewing}
+            busy={update.isLoading}
+            onClose={() => setViewingId(null)}
+            onEdit={() => {
+              setViewingId(null);
+              setEditing(viewing);
+            }}
+            onToggle={() =>
+              act(
+                () => update.submit({ id: viewing.id, data: { active: !viewing.active } }),
+                viewing.active ? 'هزینه دوره‌ای غیرفعال شد' : 'هزینه دوره‌ای فعال شد'
+              )
+            }
+            onDelete={() => {
+              setViewingId(null);
+              setPendingDelete(viewing);
+            }}
+          />
+        )}
 
         <ConfirmModal
           isOpen={pendingDelete !== null}
@@ -213,56 +220,146 @@ export default function RecurringPage() {
   );
 }
 
+function RecurringView({
+  schedule,
+  busy,
+  onClose,
+  onEdit,
+  onToggle,
+  onDelete,
+}: {
+  schedule: RecurringExpense;
+  busy: boolean;
+  onClose: () => void;
+  onEdit: () => void;
+  onToggle: () => void;
+  onDelete: () => void;
+}) {
+  const cycle =
+    schedule.cycle === RecurrenceCycle.CUSTOM_DAYS && schedule.cycleDays
+      ? `هر ${schedule.cycleDays.toLocaleString('fa-IR')} روز`
+      : `${RECURRENCE_CYCLE_LABELS[schedule.cycle]} (${BILLING_CALENDAR_LABELS[schedule.calendar]})`;
+  const rows: [string, ReactNode][] = [
+    ['طرف‌حساب', schedule.counterparty?.name ?? schedule.vendor?.name],
+    ['سرفصل', schedule.cashCategory?.name ?? schedule.category?.name],
+    [
+      'مبلغ هر دوره',
+      schedule.currency === Currency.IRR
+        ? formatMoney(schedule.amountRial ?? schedule.amountMinor)
+        : formatForeign(schedule.amountMinor, schedule.currency),
+    ],
+    ['دوره تکرار', cycle],
+    ['تاریخ شروع', schedule.startDate ? formatJalali(schedule.startDate) : undefined],
+    ['سررسید بعدی', formatJalali(schedule.nextDueDate)],
+    ['مسئول', schedule.owner?.name],
+    [
+      'وضعیت',
+      <ToggleSwitch
+        key="state"
+        size="sm"
+        checked={schedule.active}
+        onChange={onToggle}
+        disabled={busy}
+        onColor="bg-emerald-500"
+        aria-label="فعال یا غیرفعال"
+      />,
+    ],
+  ];
+
+  return (
+    <Modal isOpen onClose={onClose} className="bg-white lg:min-w-[460px]">
+      <div className="flex min-h-0 flex-col">
+        <div className="flex shrink-0 items-center justify-between border-b border-slate-100 p-5">
+          <h3 className="font-bold text-lg text-slate-800">{schedule.title}</h3>
+          <Button variant="outline" className="!px-2" onClick={onClose}>
+            <IconX className="size-5" />
+          </Button>
+        </div>
+
+        <dl className="min-h-0 grow divide-y divide-slate-100 overflow-y-auto px-5">
+          {rows.map(([label, value]) => (
+            <div key={label} className="flex justify-between gap-4 py-3 text-sm">
+              <dt className="text-slate-500">{label}</dt>
+              <dd className="font-medium text-slate-800">{value || '—'}</dd>
+            </div>
+          ))}
+        </dl>
+
+        <div className="flex shrink-0 flex-wrap gap-2 border-t border-slate-100 p-5">
+          <Button className="flex-1" onClick={onEdit}>
+            ویرایش
+          </Button>
+          <Button variant="outline" className="text-rose-500" onClick={onDelete}>
+            حذف
+          </Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
 function RecurringForm({
-  isOpen,
+  schedule,
   onClose,
   onSaved,
 }: {
-  isOpen: boolean;
+  schedule?: RecurringExpense;
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const { data: vendorsData } = useVendors({ activeOnly: true, limit: 100 });
-  const { data: categoriesData } = useExpenseCategories();
+  const { data: options } = useRecurringOptions();
   const create = useCreateRecurring();
+  const update = useUpdateRecurring();
+  const saving = create.isLoading || update.isLoading;
 
-  const [title, setTitle] = useState('');
-  const [vendorId, setVendorId] = useState<number | null>(null);
-  const [categoryId, setCategoryId] = useState<number | null>(null);
-  const [amountMinor, setAmountMinor] = useState<number | null>(null);
-  const [currency, setCurrency] = useState<Currency>(Currency.IRR);
-  const [cycle, setCycle] = useState<RecurrenceCycle>(RecurrenceCycle.MONTHLY);
-  const [cycleDays, setCycleDays] = useState<number | null>(null);
-  const [calendar, setCalendar] = useState<BillingCalendar>(BillingCalendar.GREGORIAN);
-  const [nextDueDate, setNextDueDate] = useState<Date>(
-    new Date(Date.now() + 30 * 86_400_000)
+  const [title, setTitle] = useState(schedule?.title ?? '');
+  const [counterpartyId, setCounterpartyId] = useState<number | null>(schedule?.counterparty?.id ?? null);
+  const [categoryId, setCategoryId] = useState<number | null>(schedule?.cashCategory?.id ?? null);
+  const [amountMinor, setAmountMinor] = useState<number | null>(schedule?.amountMinor ?? null);
+  const [currency, setCurrency] = useState<Currency>(schedule?.currency ?? Currency.IRR);
+  const [cycle, setCycle] = useState<RecurrenceCycle>(schedule?.cycle ?? RecurrenceCycle.MONTHLY);
+  const [cycleDays, setCycleDays] = useState<number | null>(schedule?.cycleDays ?? null);
+  const [calendar, setCalendar] = useState<BillingCalendar>(schedule?.calendar ?? BillingCalendar.JALALI);
+  const [startDate, setStartDate] = useState<Date>(
+    schedule?.startDate ? new Date(schedule.startDate) : new Date()
   );
-
-  const vendors = vendorsData?.items ?? [];
-  const selectedVendor = vendors.find((v) => v.id === vendorId);
-  const defaultAccount = selectedVendor?.accounts.find((a) => a.isDefault);
+  // On an older record with no start date, only save one the user picked.
+  const [startPicked, setStartPicked] = useState(!schedule || Boolean(schedule.startDate));
+  const [nextDueDate, setNextDueDate] = useState<Date>(
+    schedule ? new Date(schedule.nextDueDate) : new Date(Date.now() + 30 * 86_400_000)
+  );
 
   const isIrr = currency === Currency.IRR;
   const valid =
-    title.trim().length > 0 && vendorId && categoryId && (amountMinor ?? 0) > 0;
+    title.trim().length > 0 && counterpartyId && categoryId && (amountMinor ?? 0) > 0;
 
-  const handleCreate = async () => {
+  const handleSave = async () => {
     if (!valid) return;
 
     try {
-      await create.submit({
+      const fields = {
         title: title.trim(),
-        vendorId: vendorId as number,
-        categoryId: categoryId as number,
-        payeeAccountId: defaultAccount?.id,
+        counterpartyId: counterpartyId as number,
+        cashCategoryId: categoryId as number,
         amountMinor: amountMinor as number,
         currency,
         cycle,
-        cycleDays: cycle === RecurrenceCycle.CUSTOM_DAYS ? cycleDays ?? 30 : undefined,
+        cycleDays: cycle === RecurrenceCycle.CUSTOM_DAYS ? (cycleDays ?? 30) : undefined,
         calendar,
-        nextDueDate: nextDueDate.toISOString(),
-      });
-      toast.success('هزینه دوره‌ای ثبت شد');
+        ...(startPicked ? { startDate: startDate.toISOString() } : {}),
+      };
+
+      if (schedule) {
+        // An unchanged date is left out: sending it would repeat reminders already sent.
+        const moved = nextDueDate.getTime() !== new Date(schedule.nextDueDate).getTime();
+        await update.submit({
+          id: schedule.id,
+          data: { ...fields, ...(moved ? { nextDueDate: nextDueDate.toISOString() } : {}) },
+        });
+      } else {
+        await create.submit({ ...fields, nextDueDate: nextDueDate.toISOString() });
+      }
+      toast.success(schedule ? 'تغییرات ذخیره شد' : 'هزینه دوره‌ای ثبت شد');
       onSaved();
       onClose();
     } catch (createError) {
@@ -271,10 +368,12 @@ function RecurringForm({
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} className="bg-white lg:min-w-[520px]">
+    <Modal isOpen onClose={onClose} className="bg-white lg:min-w-[520px]">
       <div className="flex min-h-0 flex-col">
         <div className="flex shrink-0 items-center justify-between border-b border-slate-100 p-5">
-          <h3 className="font-bold text-lg text-slate-800">هزینه دوره‌ای جدید</h3>
+          <h3 className="font-bold text-lg text-slate-800">
+            {schedule ? 'ویرایش هزینه دوره‌ای' : 'هزینه دوره‌ای جدید'}
+          </h3>
           <Button variant="outline" className="!px-2" onClick={onClose}>
             <IconX className="size-5" />
           </Button>
@@ -291,40 +390,34 @@ function RecurringForm({
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label className="mb-2 block font-medium text-slate-700">طرف‌حساب</label>
-              <Dropdown
-                items={vendors.map((v) => ({ label: v.name, value: v.id }))}
-                value={vendorId}
-                onChange={(value) => {
-                  const next = value as number;
-                  setVendorId(next);
-                  const vendor = vendors.find((v) => v.id === next);
-                  if (vendor) setCurrency(vendor.defaultCurrency);
-                }}
+              <MultiPicker
+                single
+                tall
                 placeholder="انتخاب طرف‌حساب"
-                variant="outline"
+                searchPlaceholder="جستجوی نام"
+                options={(options?.counterparties ?? []).map((c) => ({ id: c.id, label: c.name }))}
+                value={counterpartyId ? [counterpartyId] : []}
+                onChange={([id]) => setCounterpartyId(id ?? null)}
               />
             </div>
             <div>
-              <label className="mb-2 block font-medium text-slate-700">دسته هزینه</label>
-              <Dropdown
-                items={(categoriesData?.items ?? []).map((c) => ({
+              <label className="mb-2 block font-medium text-slate-700">سرفصل</label>
+              <MultiPicker
+                single
+                tall
+                placeholder="انتخاب سرفصل"
+                searchPlaceholder="جستجوی سرفصل"
+                options={(options?.categories ?? []).map((c) => ({
+                  id: c.id,
                   label: c.name,
-                  value: c.id,
+                  hint: c.code,
+                  group: c.groupName,
                 }))}
-                value={categoryId}
-                onChange={(value) => setCategoryId(value as number)}
-                placeholder="انتخاب دسته"
-                variant="outline"
+                value={categoryId ? [categoryId] : []}
+                onChange={([id]) => setCategoryId(id ?? null)}
               />
             </div>
           </div>
-
-          {selectedVendor && selectedVendor.accounts.length === 0 && (
-            <p className="text-sm text-amber-600">
-              این طرف‌حساب هنوز حساب مقصدی ندارد. می‌توانید ادامه دهید، اما پیش از
-              پرداخت باید اطلاعات حساب را اضافه کنید.
-            </p>
-          )}
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
@@ -407,16 +500,38 @@ function RecurringForm({
             داخلی بر تقویم شمسی.
           </p>
 
-          <div>
-            <label className="mb-2 block font-medium text-slate-700">
-              سررسید بعدی
-            </label>
-            <DatePickerField
-              label="سررسید"
-              value={nextDueDate}
-              minSelectableDate={new Date(Date.now() - 86_400_000)}
-              onSelect={setNextDueDate}
-            />
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="mb-2 block font-medium text-slate-700">تاریخ شروع</label>
+              <DatePickerField
+                label="شروع"
+                hideLabel
+                className="w-full justify-start gap-2"
+                value={startDate}
+                onSelect={(date) => {
+                  setStartDate(date);
+                  setStartPicked(true);
+                }}
+              />
+            </div>
+
+            <div>
+              <label className="mb-2 block font-medium text-slate-700">
+                سررسید بعدی
+              </label>
+              <DatePickerField
+                label="سررسید"
+                hideLabel
+                className="w-full justify-start gap-2"
+                value={nextDueDate}
+                minSelectableDate={
+                  new Date(
+                    Math.min(Date.now() - 86_400_000, schedule ? new Date(schedule.nextDueDate).getTime() : Infinity)
+                  )
+                }
+                onSelect={setNextDueDate}
+              />
+            </div>
           </div>
 
           <p className="text-xs text-slate-500">
@@ -428,10 +543,10 @@ function RecurringForm({
         <div className="flex shrink-0 gap-3 border-t border-slate-100 p-5">
           <Button
             className="flex-1"
-            disabled={!valid || create.isLoading}
-            onClick={handleCreate}
+            disabled={!valid || saving}
+            onClick={handleSave}
           >
-            {create.isLoading ? 'در حال ذخیره...' : 'ثبت هزینه دوره‌ای'}
+            {saving ? 'در حال ذخیره...' : schedule ? 'ذخیره تغییرات' : 'ثبت هزینه دوره‌ای'}
           </Button>
           <Button variant="ghost" className="flex-1 bg-slate-100" onClick={onClose}>
             لغو

@@ -4247,6 +4247,22 @@
           "comment": null,
           "enumItems": [],
           "mappedType": "string"
+        },
+        "payment_request_id": {
+          "name": "payment_request_id",
+          "type": "int4",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": null,
+          "precision": 32,
+          "scale": 0,
+          "default": null,
+          "comment": null,
+          "enumItems": [],
+          "mappedType": "integer"
         }
       },
       "name": "cash_transaction_entity",
@@ -4342,6 +4358,19 @@
           "constraintName": "cash_transaction_entity_created_by_id_foreign",
           "localTableName": "public.cash_transaction_entity",
           "referencedTableName": "public.user_entity",
+          "referencedColumnNames": [
+            "id"
+          ],
+          "updateRule": "cascade",
+          "deleteRule": "set null"
+        },
+        "cash_transaction_entity_payment_request_id_foreign": {
+          "columnNames": [
+            "payment_request_id"
+          ],
+          "constraintName": "cash_transaction_entity_payment_request_id_foreign",
+          "localTableName": "public.cash_transaction_entity",
+          "referencedTableName": "public.payment_request_entity",
           "referencedColumnNames": [
             "id"
           ],
@@ -9634,6 +9663,54 @@
           "comment": null,
           "enumItems": [],
           "mappedType": "text"
+        },
+        "cash_category_id": {
+          "name": "cash_category_id",
+          "type": "int4",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": null,
+          "precision": 32,
+          "scale": 0,
+          "default": null,
+          "comment": null,
+          "enumItems": [],
+          "mappedType": "integer"
+        },
+        "counterparty_id": {
+          "name": "counterparty_id",
+          "type": "int4",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": null,
+          "precision": 32,
+          "scale": 0,
+          "default": null,
+          "comment": null,
+          "enumItems": [],
+          "mappedType": "integer"
+        },
+        "official": {
+          "name": "official",
+          "type": "bool",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": "false",
+          "comment": null,
+          "enumItems": [],
+          "mappedType": "boolean"
         }
       },
       "name": "payment_request_entity",
@@ -9695,6 +9772,19 @@
       ],
       "checks": [],
       "foreignKeys": {
+        "payment_request_entity_cash_category_id_foreign": {
+          "columnNames": [
+            "cash_category_id"
+          ],
+          "constraintName": "payment_request_entity_cash_category_id_foreign",
+          "localTableName": "public.payment_request_entity",
+          "referencedTableName": "public.cash_category_entity",
+          "referencedColumnNames": [
+            "id"
+          ],
+          "updateRule": "cascade",
+          "deleteRule": "set null"
+        },
         "payment_request_entity_category_id_foreign": {
           "columnNames": [
             "category_id"
@@ -9702,6 +9792,19 @@
           "constraintName": "payment_request_entity_category_id_foreign",
           "localTableName": "public.payment_request_entity",
           "referencedTableName": "public.expense_category_entity",
+          "referencedColumnNames": [
+            "id"
+          ],
+          "updateRule": "cascade",
+          "deleteRule": "set null"
+        },
+        "payment_request_entity_counterparty_id_foreign": {
+          "columnNames": [
+            "counterparty_id"
+          ],
+          "constraintName": "payment_request_entity_counterparty_id_foreign",
+          "localTableName": "public.payment_request_entity",
+          "referencedTableName": "public.cash_counterparty_entity",
           "referencedColumnNames": [
             "id"
           ],
@@ -11950,7 +12053,7 @@
           "unsigned": false,
           "autoincrement": false,
           "primary": false,
-          "nullable": false,
+          "nullable": true,
           "unique": false,
           "length": null,
           "precision": 32,
@@ -11966,7 +12069,7 @@
           "unsigned": false,
           "autoincrement": false,
           "primary": false,
-          "nullable": false,
+          "nullable": true,
           "unique": false,
           "length": null,
           "precision": 32,
@@ -12229,6 +12332,54 @@
           "comment": null,
           "enumItems": [],
           "mappedType": "integer"
+        },
+        "counterparty_id": {
+          "name": "counterparty_id",
+          "type": "int4",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": null,
+          "precision": 32,
+          "scale": 0,
+          "default": null,
+          "comment": null,
+          "enumItems": [],
+          "mappedType": "integer"
+        },
+        "cash_category_id": {
+          "name": "cash_category_id",
+          "type": "int4",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": null,
+          "precision": 32,
+          "scale": 0,
+          "default": null,
+          "comment": null,
+          "enumItems": [],
+          "mappedType": "integer"
+        },
+        "start_date": {
+          "name": "start_date",
+          "type": "timestamptz(6)",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": 6,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "enumItems": [],
+          "mappedType": "datetime"
         }
       },
       "name": "recurring_expense_entity",
@@ -12258,6 +12409,19 @@
       ],
       "checks": [],
       "foreignKeys": {
+        "recurring_expense_entity_cash_category_id_foreign": {
+          "columnNames": [
+            "cash_category_id"
+          ],
+          "constraintName": "recurring_expense_entity_cash_category_id_foreign",
+          "localTableName": "public.recurring_expense_entity",
+          "referencedTableName": "public.cash_category_entity",
+          "referencedColumnNames": [
+            "id"
+          ],
+          "updateRule": "cascade",
+          "deleteRule": "set null"
+        },
         "recurring_expense_entity_category_id_foreign": {
           "columnNames": [
             "category_id"
@@ -12269,7 +12433,20 @@
             "id"
           ],
           "updateRule": "cascade",
-          "deleteRule": "no action"
+          "deleteRule": "set null"
+        },
+        "recurring_expense_entity_counterparty_id_foreign": {
+          "columnNames": [
+            "counterparty_id"
+          ],
+          "constraintName": "recurring_expense_entity_counterparty_id_foreign",
+          "localTableName": "public.recurring_expense_entity",
+          "referencedTableName": "public.cash_counterparty_entity",
+          "referencedColumnNames": [
+            "id"
+          ],
+          "updateRule": "cascade",
+          "deleteRule": "set null"
         },
         "recurring_expense_entity_default_payment_source_id_foreign": {
           "columnNames": [
@@ -12321,7 +12498,7 @@
             "id"
           ],
           "updateRule": "cascade",
-          "deleteRule": "no action"
+          "deleteRule": "set null"
         }
       },
       "nativeEnums": {},
