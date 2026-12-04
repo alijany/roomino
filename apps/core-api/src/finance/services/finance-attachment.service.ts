@@ -7,6 +7,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { v4 as uuidv4 } from 'uuid';
+import { CashbookTelegramService } from '../../cashbook/services/cashbook-telegram.service';
 import { BaseRepositoryService } from '../../libs/orm/orm.repository.service.base';
 import { S3StorageService } from '../../storage/s3-storage.service';
 import { UserEntity } from '../../user/user.entity';
@@ -14,13 +15,12 @@ import { PaymentRequestEntity } from '../entities/payment-request.entity';
 import { RequestAttachmentEntity } from '../entities/request-attachment.entity';
 import {
   ALLOWED_ATTACHMENT_MIME_TYPES,
-  AttachmentKind,
   FINANCE_ATTACHMENT_FOLDER,
   MAX_ATTACHMENT_BYTES,
 } from '../finance.constants';
 
 /**
- * Invoices and receipts are more sensitive than profile pictures, so finance
+ * Bills are more sensitive than profile pictures, so finance
  * attachments are stored private and served through short-lived presigned URLs
  * rather than the bucket's public-read policy.
  */
@@ -32,6 +32,7 @@ export class FinanceAttachmentService extends BaseRepositoryService<RequestAttac
     @InjectRepository(RequestAttachmentEntity)
     protected repository: EntityRepository<RequestAttachmentEntity>,
     private readonly storage: S3StorageService,
+    private readonly financeGroup: CashbookTelegramService,
   ) {
     super(repository);
   }
@@ -40,7 +41,6 @@ export class FinanceAttachmentService extends BaseRepositoryService<RequestAttac
     requestId: number,
     file: Express.Multer.File,
     userId: number,
-    kind: AttachmentKind = AttachmentKind.INVOICE,
   ): Promise<RequestAttachmentEntity> {
     if (!file) {
       throw new BadRequestException('فایلی انتخاب نشده است');
@@ -68,6 +68,12 @@ export class FinanceAttachmentService extends BaseRepositoryService<RequestAttac
       'private',
     );
 
+    this.financeGroup.addFile(requestId, {
+      buffer: file.buffer,
+      filename: file.originalname,
+      mimeType: file.mimetype,
+    });
+
     return this.create({
       request: this.em.getReference(PaymentRequestEntity, requestId),
       storageKey,
@@ -75,7 +81,6 @@ export class FinanceAttachmentService extends BaseRepositoryService<RequestAttac
       filename: file.originalname,
       mimeType: file.mimetype,
       sizeBytes: file.size,
-      kind,
       uploadedBy: this.em.getReference(UserEntity, userId),
     });
   }
@@ -123,12 +128,5 @@ export class FinanceAttachmentService extends BaseRepositoryService<RequestAttac
     }
 
     await this.em.nativeDelete(RequestAttachmentEntity, { id });
-  }
-
-  countForRequest(requestId: number, kinds?: AttachmentKind[]) {
-    return this.count({
-      request: requestId,
-      ...(kinds ? { kind: { $in: kinds } } : {}),
-    });
   }
 }

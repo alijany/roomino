@@ -16,7 +16,7 @@ import {
 import { CashAccountEntity } from '../entities/cash-account.entity';
 import { CashCategoryEntity } from '../entities/cash-category.entity';
 import { CashCounterpartyEntity } from '../entities/cash-counterparty.entity';
-import { normalizeName } from '../utils/cashbook-name.util';
+import { normalizeName, pickNamesake } from '../utils/cashbook-name.util';
 import { CashTagEntity } from '../entities/cash-tag.entity';
 import { CashReconciliationEntity } from '../entities/cash-reconciliation.entity';
 import { CashTransactionLineEntity } from '../entities/cash-transaction-line.entity';
@@ -46,6 +46,9 @@ export function toTransactionView(t: CashTransactionEntity) {
     counterparty: t.counterparty
       ? { id: t.counterparty.id, name: t.counterparty.name }
       : null,
+    payeeName: t.payeeName ?? null,
+    accountNumber: t.accountNumber ?? null,
+    nationalId: t.nationalId ?? null,
     description: t.description ?? null,
     reference: t.reference ?? null,
     paymentRequest: t.paymentRequest
@@ -56,6 +59,10 @@ export function toTransactionView(t: CashTransactionEntity) {
       ? t.tags.getItems().map((tag) => ({ id: tag.id, name: tag.name }))
       : [],
     fromTasmino: !!t.importKey?.startsWith('tasmino:'),
+    // Who recorded it; missing on older or system-made entries.
+    createdBy: t.createdBy
+      ? { id: t.createdBy.id, name: t.createdBy.name }
+      : null,
     voided: t.voided,
     voidReason: t.voidReason ?? null,
     created_at: t.created_at,
@@ -69,6 +76,7 @@ const POPULATE = [
   'counterparty',
   'tags',
   'paymentRequest',
+  'createdBy',
 ] as const;
 
 @Injectable()
@@ -105,6 +113,7 @@ export class CashbookTransactionService {
           { description: { $ilike: like } },
           { reference: { $ilike: like } },
           { counterparty: { name: { $ilike: like } } },
+          { payeeName: { $ilike: like } },
         ],
       });
     }
@@ -207,6 +216,12 @@ export class CashbookTransactionService {
         toAccount,
         category,
         counterparty,
+        // A typed name that matched nobody and is not to be kept.
+        payeeName: counterparty
+          ? undefined
+          : dto.counterpartyName?.trim() || undefined,
+        accountNumber: dto.accountNumber?.trim() || undefined,
+        nationalId: dto.nationalId?.trim() || undefined,
         description: dto.description?.trim() || undefined,
         reference: dto.reference?.trim() || undefined,
         official: dto.official ?? true,
@@ -254,6 +269,9 @@ export class CashbookTransactionService {
       toAccount: data.toAccount ?? null,
       category: data.category ?? null,
       counterparty: data.counterparty ?? null,
+      payeeName: data.payeeName ?? null,
+      accountNumber: data.accountNumber ?? null,
+      nationalId: data.nationalId ?? null,
       description: data.description ?? null,
       reference: data.reference ?? null,
     } as never);
@@ -406,11 +424,18 @@ export class CashbookTransactionService {
     const name = dto.counterpartyName?.trim();
     if (!name) return undefined;
     const key = normalizeName(name);
-    const existing = (await this.em.find(CashCounterpartyEntity, {})).find(
+    const namesakes = (await this.em.find(CashCounterpartyEntity, {})).filter(
       (c) => normalizeName(c.name) === key,
     );
+    const existing = pickNamesake(namesakes, dto);
     if (existing) return existing;
-    const created = this.em.create(CashCounterpartyEntity, { name });
+    if (!dto.saveCounterparty) return undefined;
+    const created = this.em.create(CashCounterpartyEntity, {
+      name,
+      official: dto.official ?? true,
+      accountNumber: dto.accountNumber?.trim() || undefined,
+      nationalId: dto.nationalId?.trim() || undefined,
+    });
     this.em.persist(created);
     return created;
   }

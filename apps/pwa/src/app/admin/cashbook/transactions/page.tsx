@@ -310,7 +310,7 @@ export default function CashbookTransactionsPage() {
                     {
                       key: 'counterparty',
                       header: 'طرف حساب',
-                      render: (tx) => tx.counterparty?.name ?? '—',
+                      render: (tx) => tx.counterparty?.name ?? tx.payeeName ?? '—',
                     },
                     { key: 'account', header: 'حساب', render: (tx) => tx.account.name },
                     {

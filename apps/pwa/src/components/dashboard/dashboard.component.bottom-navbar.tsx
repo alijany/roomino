@@ -17,7 +17,6 @@ const SHORT_LABELS: Record<string, string> = {
   [RouteItems.dashboard.href]: "پیشخوان",
   [RouteItems.attendanceHome.href]: "حضور",
   [RouteItems.attendanceMyRequests.href]: "درخواست‌ها",
-  [RouteItems.financeApprovals.href]: "تأییدها",
   [RouteItems.financeQueue.href]: "صف پرداخت",
   [RouteItems.management.href]: "مدیریت",
   [RouteItems.profile.href]: "حساب من",
@@ -32,15 +31,11 @@ export const BottomNavBar: React.FC = () => {
   const pathname = usePathname();
   const { hasAnyRole } = useAuth();
 
-  // Approvers and Finance keep a finance slot — approving and paying are
-  // designed to happen on a phone. Everyone else gets their leave and
-  // attendance requests there instead: filing leave is the phone task people
-  // actually have, and payment requests stay a tap away in the menu.
-  const requestsSlot: RouteItem = hasAnyRole([Role.APPROVER])
-    ? RouteItems.financeApprovals
-    : hasAnyRole([Role.FINANCE])
-      ? RouteItems.financeQueue
-      : RouteItems.attendanceMyRequests;
+  // Finance keeps a finance slot — paying is designed to happen on a phone.
+  // Everyone else gets their leave and attendance requests there instead.
+  const requestsSlot: RouteItem = hasAnyRole([Role.FINANCE])
+    ? RouteItems.financeQueue
+    : RouteItems.attendanceMyRequests;
 
   // Checking in happens on a phone, so attendance gets a slot; notifications
   // give theirs up because the header's bell already reaches them.

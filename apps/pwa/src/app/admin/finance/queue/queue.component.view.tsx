@@ -1,17 +1,113 @@
 'use client';
 
-import { StatusBadge } from '@/app/dashboard/finance/finance.component.status-badge';
-import { PaymentRequest } from '@/app/dashboard/finance/finance.types';
-import { formatJalali, formatRequestAmount } from '@/app/dashboard/finance/finance.util';
-import { formatMoney } from '@/libs/format/format.util';
+import { StatusBadge } from '@/app/admin/finance/finance.component.status-badge';
+import { useRecurringExpense } from '@/app/admin/finance/finance.api';
+import { BILLING_CALENDAR_LABELS, RECURRENCE_CYCLE_LABELS } from '@/app/admin/finance/finance.constants';
+import { Currency, PaymentRequest, PaymentRequestStatus, RecurrenceCycle } from '@/app/admin/finance/finance.types';
+import { formatJalali, formatRequestAmount } from '@/app/admin/finance/finance.util';
+import { formatForeign, formatMoney } from '@/libs/format/format.util';
 import { Button, Modal } from '@/ui/atoms';
-import { Table, TableColumn } from '@/ui/molecules';
-import { IconFileTypePdf, IconX } from '@tabler/icons-react';
+import { DataView, Table, TableColumn } from '@/ui/molecules';
+import {
+  IconCheck,
+  IconChevronDown,
+  IconCreditCard,
+  IconFileTypePdf,
+  IconHash,
+  IconId,
+  IconPencil,
+  IconReceipt,
+  IconRepeat,
+  IconTrash,
+  IconUser,
+  IconX,
+} from '@tabler/icons-react';
+import Link from 'next/link';
 import { useState } from 'react';
 import { canBePaid, canChange, paidOn } from './queue.component.table';
 
+/** The recurring expense behind a payable: closed until asked for. */
+function RecurringPanel({ recurring }: { recurring: NonNullable<PaymentRequest['recurring']> }) {
+  const [open, setOpen] = useState(false);
+  // Fetched on first opening only.
+  const { data, error, isLoading, refresh } = useRecurringExpense(open ? recurring.id : null);
+
+  return (
+    <div className="rounded-2xl border border-slate-200 text-sm">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        className="flex w-full flex-wrap items-center gap-2 rounded-2xl p-4 text-right hover:bg-slate-50"
+      >
+        <IconRepeat className="size-4 text-brand-600" />
+        <span className="text-slate-500">هزینه دوره‌ای:</span>
+        <span className="font-semibold text-slate-800">{recurring.title}</span>
+        <span className="mr-auto text-xs text-slate-500">
+          {recurring.dueDate ? `سررسید ${formatJalali(recurring.dueDate)}` : 'پرداخت جداگانه'}
+        </span>
+        <IconChevronDown className={`size-4 text-slate-500 transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+
+      {open && (
+        <div className="border-t border-slate-100 p-4">
+          <DataView data={data} error={error} isLoading={isLoading} onRetry={refresh}>
+            {data && (
+              <div className="space-y-3">
+                <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3">
+                  {[
+                    [
+                      'مبلغ هر دوره',
+                      data.currency === Currency.IRR
+                        ? formatMoney(data.amountRial ?? data.amountMinor)
+                        : formatForeign(data.amountMinor, data.currency),
+                    ],
+                    [
+                      'دوره تکرار',
+                      data.cycle === RecurrenceCycle.CUSTOM_DAYS && data.cycleDays
+                        ? `هر ${data.cycleDays.toLocaleString('fa-IR')} روز`
+                        : `${RECURRENCE_CYCLE_LABELS[data.cycle]} (${BILLING_CALENDAR_LABELS[data.calendar]})`,
+                    ],
+                    ['سررسید بعدی', formatJalali(data.nextDueDate)],
+                    ['تاریخ شروع', data.startDate ? formatJalali(data.startDate) : '—'],
+                    ['مسئول', data.owner?.name || '—'],
+                    ['وضعیت', data.active ? 'فعال' : 'غیرفعال'],
+                  ].map(([label, value]) => (
+                    <div key={label}>
+                      <dt className="text-xs text-slate-500">{label}</dt>
+                      <dd className="mt-1 font-medium text-slate-800">{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+                {data.description && (
+                  <div>
+                    <div className="text-xs text-slate-500">توضیحات</div>
+                    <p className="mt-1 whitespace-pre-line leading-7 text-slate-700">{data.description}</p>
+                  </div>
+                )}
+                <Link href={`/admin/finance/recurring?id=${recurring.id}`} className="inline-block text-brand-700">
+                  رفتن به هزینه دوره‌ای
+                </Link>
+              </div>
+            )}
+          </DataView>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** What a payable says: its files first, then the note and the figures. */
-export function PayableDetails({ request, showPayments = true }: { request: PaymentRequest; showPayments?: boolean }) {
+export function PayableDetails({
+  request,
+  showPayments = true,
+  smallImages = false,
+}: {
+  request: PaymentRequest;
+  showPayments?: boolean;
+  /** For whoever uploaded them: thumbnails are enough. Finance reads the bill off the picture. */
+  smallImages?: boolean;
+}) {
   const images = request.files?.filter((f) => f.mimeType.startsWith('image/')) ?? [];
   const others = request.files?.filter((f) => !f.mimeType.startsWith('image/')) ?? [];
   const [shown, setShown] = useState(0);
@@ -21,55 +117,87 @@ export function PayableDetails({ request, showPayments = true }: { request: Paym
   const paid = (request.transactions ?? []).reduce((sum, t) => sum + t.amount, 0);
   const completed = paidOn(request);
 
+  const payments = showPayments ? request.transactions ?? [] : [];
+  // Not said twice: a payment below that went to this very account shows it.
+  const shownBelow = !!request.accountNumber && payments.some((t) => t.accountNumber === request.accountNumber);
+  const account = shownBelow
+    ? []
+    : [
+        ...(request.accountName ? [['نام حساب', request.accountName]] : []),
+        ...(request.accountNumber ? [['شماره حساب', request.accountNumber]] : []),
+      ];
+  const done = request.status === PaymentRequestStatus.PAID;
+  // Whoever raised it knows that; Finance wants to see who asked.
   const facts = [
-    ['ثبت‌کننده', request.requester?.name || '—'],
+    ...account,
+    ...(smallImages ? [] : [['ثبت‌کننده', request.requester?.name || '—']]),
     ...(request.official ? [['نوع', 'رسمی']] : []),
     ['تاریخ ایجاد', formatJalali(request.created_at)],
     ...(completed ? [['تاریخ تکمیل پرداخت', formatJalali(completed)]] : []),
   ];
-  const account = [
-    ...(request.payeeAccountHolder ? [['نام حساب', request.payeeAccountHolder]] : []),
-    ...(request.payeeAccountDetails ? [['شماره حساب', request.payeeAccountDetails]] : []),
-  ];
+  const waiting = request.status === PaymentRequestStatus.APPROVED;
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-2 rounded-2xl bg-slate-50 p-4">
-        <div>
-          <div className="text-xs text-slate-500">مبلغ</div>
-          <div className="mt-1 text-2xl font-bold tabular-nums text-slate-800">
-            {amount ? formatRequestAmount(request) : 'نامشخص'}
-          </div>
+      <div
+        className={`rounded-2xl bg-gradient-to-b to-white px-4 py-5 text-center ${
+          done ? 'from-emerald-50' : waiting ? 'from-amber-50' : 'from-slate-100'
+        }`}
+      >
+        <div className={`text-xs font-medium ${waiting ? 'text-amber-600' : 'text-slate-500'}`}>
+          {done ? 'پرداخت شد' : waiting ? 'در انتظار پرداخت' : 'مبلغ'}
         </div>
-        {paid > 0 && (
-          <div className="text-sm">
+        <div className={`mt-1 text-3xl font-bold tabular-nums ${done ? 'text-emerald-700' : 'text-slate-800'}`}>
+          {amount ? formatRequestAmount(request) : 'نامشخص'}
+        </div>
+        {/* Only when it says something the amount above does not. */}
+        {paid > 0 && paid !== amount && (
+          <div className="mt-2 text-sm">
             <span className="text-slate-500">پرداخت‌شده: </span>
             <span className="font-semibold tabular-nums text-emerald-600">{formatMoney(paid)}</span>
           </div>
         )}
       </div>
 
-      {account.length > 0 && (
-        <dl className="space-y-2 rounded-2xl border border-slate-200 p-4 text-sm">
-          {account.map(([label, value]) => (
-            <div key={label} className="flex flex-wrap justify-between gap-2">
-              <dt className="text-slate-500">{label}</dt>
-              <dd className="select-all break-all font-semibold text-slate-800" dir="auto">
-                {value}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      )}
+      {request.recurring && <RecurringPanel recurring={request.recurring} />}
+
+      <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 text-sm [&>*:last-child:nth-child(odd)]:col-span-2">
+        {facts.map(([label, value]) => (
+          <div key={label} className="min-w-0 bg-white px-4 py-3">
+            <dt className="text-xs text-slate-400">{label}</dt>
+            <dd className="mt-1 select-all break-all font-medium text-slate-800">
+              <bdi>{value}</bdi>
+            </dd>
+          </div>
+        ))}
+      </dl>
 
       {request.description && (
-        <div className="text-sm">
-          <div className="mb-1 text-xs text-slate-500">توضیحات</div>
+        <div className="rounded-2xl bg-slate-50 px-4 py-3 text-sm">
+          <div className="mb-1 text-xs text-slate-400">توضیحات</div>
           <p className="whitespace-pre-line leading-7 text-slate-700">{request.description}</p>
         </div>
       )}
 
-      {image && (
+      {smallImages &&
+        images.map((file, i) => (
+          <a
+            key={file.id}
+            href={file.url}
+            target="_blank"
+            rel="noreferrer"
+            className="flex items-center gap-3 rounded-2xl border border-slate-200 p-2.5 text-sm hover:bg-slate-50"
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={file.url} alt="" className="size-12 shrink-0 rounded-lg border border-slate-100 object-cover" />
+            <span className="min-w-0 flex-1 truncate font-medium text-slate-700">
+              تصویر درخواست {images.length > 1 ? (i + 1).toLocaleString('fa-IR') : ''}
+            </span>
+            <span className="shrink-0 px-2 text-brand-700">مشاهده</span>
+          </a>
+        ))}
+
+      {!smallImages && image && (
         <div className="space-y-2">
           <a href={image.url} target="_blank" rel="noreferrer" title="باز کردن در اندازه اصلی">
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -111,26 +239,75 @@ export function PayableDetails({ request, showPayments = true }: { request: Paym
         </a>
       ))}
 
-      {showPayments && !!request.transactions?.length && (
-        <div className="rounded-xl bg-slate-50 p-3 text-sm">
-          <div className="mb-1 font-medium text-slate-700">پرداخت‌ها</div>
-          {request.transactions.map((t) => (
-            <div key={t.id} className="flex justify-between py-1 text-slate-500">
-              <span className="tabular-nums">{formatJalali(t.date)}</span>
-              <span className="tabular-nums">{formatMoney(t.amount)}</span>
+      {payments.length > 0 && (
+        <div className="space-y-2">
+          <div className="text-xs text-slate-500">پرداخت‌ها</div>
+          {payments.map((t) => (
+            <div key={t.id} className="overflow-hidden rounded-2xl border border-slate-200 text-sm">
+              <div className="flex items-center justify-between gap-3 px-4 py-3">
+                <div className="flex items-center gap-2 text-slate-600">
+                  <span className="flex size-7 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
+                    <IconCheck className="size-4" />
+                  </span>
+                  <span className="tabular-nums">{formatJalali(t.date)}</span>
+                </div>
+                <span className="font-bold tabular-nums text-slate-800">{formatMoney(t.amount)}</span>
+              </div>
+              {(t.counterparty || t.accountNumber || t.nationalId || t.reference) && (
+                // The same two columns Finance reads a transaction in.
+                <dl className="grid grid-cols-2 gap-px border-t border-slate-100 bg-slate-100 [&>*:last-child:nth-child(odd)]:col-span-2">
+                  {(
+                    [
+                      ['طرف حساب', t.counterparty, IconUser],
+                      ['شماره حساب', t.accountNumber, IconCreditCard],
+                      ['کد / شناسه ملی', t.nationalId, IconId],
+                      ['شمارهٔ پیگیری / فاکتور', t.reference, IconHash],
+                    ] as const
+                  ).map(
+                    ([label, value, Icon]) =>
+                      value && (
+                        <div key={label} className="min-w-0 bg-white px-4 py-2.5">
+                          <dt className="flex items-center gap-1.5 text-xs text-slate-400">
+                            <Icon className="size-3.5" />
+                            {label}
+                          </dt>
+                          <dd className="mt-1 select-all break-all font-medium text-slate-800">
+                            <bdi>{value}</bdi>
+                          </dd>
+                        </div>
+                      )
+                  )}
+                </dl>
+              )}
+              {t.description && (
+                <div className="border-t border-slate-100 bg-slate-50 px-4 py-2.5">
+                  <div className="text-xs text-slate-400">شرح</div>
+                  <p className="mt-1 whitespace-pre-wrap leading-7 text-slate-700">{t.description}</p>
+                </div>
+              )}
+              {!!t.files?.length && (
+                <div className="flex flex-wrap gap-2 border-t border-slate-100 px-4 py-2.5">
+                  {t.files.map(
+                    (file, i) =>
+                      file.url && (
+                        <a
+                          key={file.id}
+                          href={file.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="flex items-center gap-1.5 rounded-lg bg-brand-50 px-3 py-1.5 font-medium text-brand-700"
+                        >
+                          <IconReceipt className="size-4" />
+                          فیش پرداخت {t.files!.length > 1 ? (i + 1).toLocaleString('fa-IR') : ''}
+                        </a>
+                      )
+                  )}
+                </div>
+              )}
             </div>
           ))}
         </div>
       )}
-
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-3 border-t border-slate-100 pt-4 text-sm sm:grid-cols-3">
-        {facts.map(([label, value]) => (
-          <div key={label}>
-            <dt className="text-xs text-slate-500">{label}</dt>
-            <dd className="mt-1 font-medium text-slate-800">{value}</dd>
-          </div>
-        ))}
-      </dl>
     </div>
   );
 }
@@ -155,6 +332,7 @@ const TRANSACTION_COLUMNS: TableColumn<Paid>[] = [
     header: 'پیگیری',
     render: (t) => <span dir="ltr">{t.reference ?? '—'}</span>,
   },
+  { key: 'createdBy', header: 'ثبت‌کننده', render: (t) => t.createdBy ?? '—' },
   {
     key: 'amount',
     header: 'مبلغ',
@@ -174,7 +352,8 @@ export function PayableView({
   onClose: () => void;
   onEdit: () => void;
   onRemove: () => void;
-  onPay: () => void;
+  /** Absent for the requester, who also gets no ledger tab. */
+  onPay?: () => void;
 }) {
   const [tab, setTab] = useState<'details' | 'transactions'>('details');
   const transactions = request.transactions ?? [];
@@ -194,7 +373,7 @@ export function PayableView({
         </div>
 
         <div className="min-h-0 grow space-y-4 overflow-y-auto p-5">
-          <div className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1">
+          <div className={onPay ? 'grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1' : 'hidden'}>
             {(
               [
                 ['details', 'جزئیات'],
@@ -215,7 +394,7 @@ export function PayableView({
           </div>
 
           {tab === 'details' ? (
-            <PayableDetails request={request} showPayments={false} />
+            <PayableDetails request={request} showPayments={!onPay} smallImages={!onPay} />
           ) : transactions.length ? (
             <Table columns={TRANSACTION_COLUMNS} rows={transactions} rowKey={(row) => row.id} />
           ) : (
@@ -224,17 +403,31 @@ export function PayableView({
         </div>
 
         {/* Anything that can be changed can also still be paid. */}
-        {canBePaid(request) && (
-          <div className="flex shrink-0 items-center gap-2 border-t border-slate-100 px-5 py-3">
-            <Button className="flex-1" onClick={onPay}>
-              پرداخت
-            </Button>
+        {(onPay ? canBePaid(request) : canChange(request)) && (
+          <div className="flex shrink-0 items-center justify-end gap-2 border-t border-slate-100 px-5 py-3">
+            {onPay && (
+              <Button className="flex-1" onClick={onPay}>
+                پرداخت
+              </Button>
+            )}
             {canChange(request) && (
               <>
-                <Button variant="outline" size="sm" onClick={onEdit}>
+                <Button
+                  variant="outline"
+                  size={onPay ? 'sm' : undefined}
+                  className={onPay ? '' : 'flex-1 gap-2'}
+                  onClick={onEdit}
+                >
+                  {!onPay && <IconPencil className="size-4" />}
                   ویرایش
                 </Button>
-                <Button variant="outline" size="sm" className="text-rose-500" onClick={onRemove}>
+                <Button
+                  variant="outline"
+                  size={onPay ? 'sm' : undefined}
+                  className={onPay ? 'text-rose-500' : 'gap-2 text-rose-500'}
+                  onClick={onRemove}
+                >
+                  {!onPay && <IconTrash className="size-4" />}
                   حذف
                 </Button>
               </>

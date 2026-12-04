@@ -1,8 +1,7 @@
 # Local UI demo data
 
 The development database has sample accounts, meeting rooms and bookings,
-attendance history, leave requests, vendors, recurring expenses, notifications,
-and payment requests in every status.
+attendance history, leave requests and notifications.
 
 Re-run the seed with:
 
@@ -10,8 +9,7 @@ Re-run the seed with:
 pnpm --filter core-api seed:ui
 ```
 
-The API must have started once so its migrations and default finance categories
-exist. The script requires `NODE_ENV=development`, reads `apps/core-api/.env`,
+The API must have started once so its migrations have run. The script requires `NODE_ENV=development`, reads `apps/core-api/.env`,
 and writes all fixtures in one transaction. It adds missing records without
 resetting the database or overwriting existing fixtures. Dates follow the
 application's Tehran calendar. Re-running on the same day does not duplicate
@@ -51,7 +49,7 @@ person for attendance.
 ## Inspect the navigation
 
 1. Sign in as Admin and inspect **کارهای من** (My work): personal attendance,
-   leave requests, nine personal payment requests and an approval to review.
+   and leave requests.
 2. Choose **مدیریت** (Management) to open `/dashboard/management` and inspect
    organization, attendance and finance tools.
 3. Search for a management item from My work; search covers both areas.

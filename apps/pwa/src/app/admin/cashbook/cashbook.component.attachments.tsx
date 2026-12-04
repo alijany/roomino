@@ -1,6 +1,7 @@
 'use client';
 
 import { Button, Modal } from '@/ui/atoms';
+import { ConfirmModal } from '@/ui/molecules/confirm-modal';
 import { IconFileTypePdf, IconPaperclip, IconPhoto, IconTrash, IconX } from '@tabler/icons-react';
 import { ReactNode, useEffect, useRef, useState } from 'react';
 import { toast } from 'react-toastify';
@@ -59,7 +60,7 @@ export async function takeFiles(files: File[]) {
     ok.push(
       /^image\.\w+$/.test(file.name)
         ? new File([file], `تصویر-${Date.now()}-${ok.length + 1}.${file.name.split('.').pop()}`, { type: file.type })
-        : file,
+        : file
     );
   }
   return ok;
@@ -208,6 +209,7 @@ export function TransactionAttachments({
   const upload = useUploadCashAttachment();
   const remove = useRemoveCashAttachment();
   const items = list.data?.items ?? [];
+  const [removing, setRemoving] = useState<{ id: number; filename: string } | null>(null);
 
   const add = async (files: File[]) => {
     try {
@@ -222,6 +224,7 @@ export function TransactionAttachments({
     try {
       await remove.submit({ id: transactionId, attachmentId });
       list.refresh();
+      setRemoving(null);
     } catch (error) {
       toast.error((error as Error)?.message ?? 'حذف انجام نشد');
     }
@@ -231,7 +234,7 @@ export function TransactionAttachments({
 
   const body = (
     <>
-      <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-2">
+      <div className="flex items-center justify-between gap-2 px-3 py-2">
         <span className="text-xs text-slate-400">
           ضمیمه‌ها
           {items.length ? ` (${items.length.toLocaleString('fa-IR')})` : ''}
@@ -239,7 +242,7 @@ export function TransactionAttachments({
         {canEdit && <AttachButton onFiles={add} busy={upload.isLoading} />}
       </div>
       {items.length > 0 ? (
-        <ul className="divide-y divide-slate-100">
+        <ul className="divide-y divide-slate-100 border-t border-slate-100">
           {items.map((file) => (
             <li key={file.id} className="flex items-center gap-3 px-4 py-2.5 text-sm">
               <Thumb url={file.url} mime={file.mimeType} />
@@ -266,7 +269,7 @@ export function TransactionAttachments({
                   aria-label="حذف"
                   title="حذف"
                   disabled={remove.isLoading}
-                  onClick={() => drop(file.id)}
+                  onClick={() => setRemoving(file)}
                 >
                   <IconTrash className="size-4" />
                 </Button>
@@ -275,8 +278,18 @@ export function TransactionAttachments({
           ))}
         </ul>
       ) : (
-        <div className="px-4 py-3 text-sm text-slate-400">{canEdit ? DROP_HINT : 'ضمیمه‌ای نیست.'}</div>
+        <div className="px-3 pb-2 text-xs text-slate-400">{canEdit ? DROP_HINT : 'ضمیمه‌ای نیست.'}</div>
       )}
+      <ConfirmModal
+        isOpen={!!removing}
+        onClose={() => setRemoving(null)}
+        onConfirm={() => removing && drop(removing.id)}
+        title="حذف ضمیمه"
+        message={removing ? `«${removing.filename}» حذف شود؟` : ''}
+        confirmButtonText="حذف"
+        isLoading={remove.isLoading}
+        className="lg:!min-w-[420px]"
+      />
     </>
   );
 

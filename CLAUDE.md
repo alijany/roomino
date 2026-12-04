@@ -10,7 +10,7 @@ tool. Four business domains today:
 | Domain | Backend | Frontend |
 |---|---|---|
 | Meeting rooms | `src/meeting/` | `src/app/dashboard/{reservations,rooms,reports}/` |
-| Finance & external payments | `src/finance/` ([README](apps/core-api/src/finance/README.md)) | `src/app/dashboard/finance/` ([README](apps/pwa/src/app/dashboard/finance/README.md)) |
+| Payables, recurring expenses & payroll | `src/finance/` ([README](apps/core-api/src/finance/README.md)) | `src/app/admin/finance/`, `src/app/admin/financial/` |
 | Cash ledger (حسابداری نقدی) | `src/cashbook/` ([README](apps/core-api/src/cashbook/README.md)) | `src/app/admin/cashbook/` |
 | Attendance & leave | `src/attendance/` ([README](apps/core-api/src/attendance/README.md)) | `src/app/dashboard/attendance/` ([README](apps/pwa/src/app/dashboard/attendance/README.md)) |
 
@@ -46,8 +46,7 @@ pnpm --filter pwa lint                # lint frontend
 Tests (`pnpm test`, `pnpm test:e2e`) are currently unstable. Use `lint` (which also type-checks) as the verification loop — no need to run `build`.
 
 For anything with real behaviour, `lint` is not enough: boot the API against a
-Postgres and exercise it. The finance module's end-to-end scripts are described
-in `docs/finance-payments-module.md` §16; attendance's are in
+Postgres and exercise it. Attendance's end-to-end scripts are in
 `docs/attendance-e2e/`.
 
 ## Dev Environment Setup
@@ -134,8 +133,8 @@ but its value stays rial. Never convert by hand; getting this backwards is a
 | Role | Notes |
 |---|---|
 | `admin` | Full access; rooms, users, reports, finance settings |
-| `finance` | Processes and records payments; sole access to payment sources |
-| `approver` | Budget holder who approves payment requests |
+| `finance` | Raises and pays payables; cash ledger and payroll |
+| `approver` | Reserved; no payment approval step exists any more |
 | `hr` | Rooms and users; runs attendance — setup, employees, all requests, reports |
 | `user` | Default; books rooms, raises payment requests, checks in and files leave |
 | `senior_finance` | کارشناس ارشد مالی — counts as `finance` + `finance_manager` (incl. the second advance signature and its notifications) |

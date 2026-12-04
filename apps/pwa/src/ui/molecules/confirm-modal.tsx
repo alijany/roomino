@@ -17,6 +17,8 @@ export interface ConfirmModalProps {
     /** Disables both buttons while the confirmed action runs. */
     isLoading?: boolean;
     className?: string;
+    /** Extra choices, shown under the message. */
+    children?: React.ReactNode;
 }
 
 export function ConfirmModal({
@@ -29,6 +31,7 @@ export function ConfirmModal({
     cancelButtonText = 'بازگشت',
     isLoading = false,
     className,
+    children,
 }: ConfirmModalProps): React.ReactElement {
     // Callers usually derive the message from the item being confirmed and
     // clear it on close; keep the last one so the fade-out doesn't go blank.
@@ -58,6 +61,7 @@ export function ConfirmModal({
                     </svg>
                 </div>
                 <div className="text-center text-lg font-medium">{shown.current.message}</div>
+                {children}
             </div>
             <div className="flex gap-4">
                 <Button className="flex-1 bg-red-500 text-white" disabled={isLoading} onClick={onConfirm}>

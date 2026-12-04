@@ -152,6 +152,14 @@ export function useSaveCashTag() {
   );
 }
 
+export function useRemoveCashTag() {
+  return useSwrMutationHelper(
+    useSWRMutation(`${BASE}/tags/remove`, (_key: string, { arg }: { arg: number }) =>
+      deleteFetcher<{ ok: true }>(`${BASE}/tags/${arg}`),
+    ),
+  );
+}
+
 // --- account monitoring ------------------------------------------------------
 
 export function useCashAccountDaily(id: number, from: string, to: string) {
@@ -242,5 +250,39 @@ export function useRemoveCashAttachment() {
           `${BASE}/transactions/${arg.id}/attachments/${arg.attachmentId}`,
         ),
     ),
+  );
+}
+
+// --- the finance team's Telegram group ---------------------------------------
+
+export interface CashTelegram {
+  botReady: boolean;
+  group: { title: string } | null;
+}
+
+/** While no group is connected it keeps asking, so the page notices when one is. */
+export function useCashTelegram() {
+  return useSwrHelper(
+    useSWR<CashTelegram>(`${BASE}/telegram`, fetcher, {
+      refreshInterval: (data) => (data?.botReady && !data.group ? 5000 : 0),
+    }),
+  );
+}
+
+export function useCashTelegramLink() {
+  return useSwrMutationHelper(
+    useSWRMutation(`${BASE}/telegram/link`, postFetcher<Record<string, never>, { url: string }>),
+  );
+}
+
+export function useCashTelegramTest() {
+  return useSwrMutationHelper(
+    useSWRMutation(`${BASE}/telegram/test`, postFetcher<Record<string, never>, { success: boolean }>),
+  );
+}
+
+export function useCashTelegramDisconnect() {
+  return useSwrMutationHelper(
+    useSWRMutation(`${BASE}/telegram`, (url: string) => deleteFetcher<CashTelegram>(url)),
   );
 }

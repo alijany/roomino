@@ -162,10 +162,10 @@ export default function CashbookCounterpartyPage() {
             </div>
           </div>
 
-          {counterparty && (counterparty.sheba || counterparty.cardNumber || counterparty.bankName || counterparty.accountHolder || counterparty.phone || counterparty.nationalId || counterparty.notes) && (
+          {counterparty && (counterparty.accountNumber || counterparty.insuranceWorkshopCode || counterparty.bankName || counterparty.accountHolder || counterparty.phone || counterparty.nationalId || counterparty.notes) && (
             <div className="ui-surface divide-y divide-slate-100">
-              <Info label="شمارهٔ شبا" value={counterparty.sheba} copy />
-              <Info label="شمارهٔ کارت" value={counterparty.cardNumber} copy />
+              <Info label="شماره حساب" value={counterparty.accountNumber} copy />
+              <Info label="کد کارگاهی بیمه" value={counterparty.insuranceWorkshopCode} copy />
               <Info label="بانک" value={counterparty.bankName} />
               <Info label="صاحب حساب" value={counterparty.accountHolder} />
               <Info label="تلفن" value={counterparty.phone} copy />

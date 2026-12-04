@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { CashbookTelegramService } from '../../cashbook/services/cashbook-telegram.service';
 import { NotificationCategory } from '../../notification/notification.constants';
 import { NotificationPreferenceService } from '../../notification/services/notification-preference.service';
 import { NotificationService } from '../../notification/services/notification.service';
@@ -7,14 +8,14 @@ import { RolesService } from '../../roles/roles.service';
 import { PaymentRequestEntity } from '../entities/payment-request.entity';
 import { Currency } from '../finance.constants';
 import { formatTomanFa, readBigint, toRial } from '../utils/money.util';
+import { daysUntil } from '../utils/recurrence.util';
 
 /**
  * Turns lifecycle transitions into Persian notifications, on top of the
  * existing multi-channel NotificationService (SMS / Telegram, auto-detected
  * from the user's profile).
  *
- * Notification failures never fail the transition that triggered them — a
- * payment that was approved stays approved even if the SMS gateway is down.
+ * Notification failures never fail the action that triggered them.
  */
 @Injectable()
 export class FinanceNotificationService {
@@ -24,6 +25,7 @@ export class FinanceNotificationService {
     private readonly notificationService: NotificationService,
     private readonly rolesService: RolesService,
     private readonly preferences: NotificationPreferenceService,
+    private readonly financeGroup: CashbookTelegramService,
   ) {}
 
   /**
@@ -33,10 +35,6 @@ export class FinanceNotificationService {
    * that returns false when no preference row exists, which would silence
    * everyone who has never opened the settings page. Absence of a preference
    * means "not muted".
-   *
-   * Only advisory notifications consult this. An approval request or a payment
-   * failure is not something a person gets to opt out of — a silently ignored
-   * approval is how a deadline gets missed.
    */
   private async isMuted(userId: number): Promise<boolean> {
     try {
@@ -64,7 +62,7 @@ export class FinanceNotificationService {
   }
 
   private link(request: PaymentRequestEntity): string {
-    return `/dashboard/finance/requests/${request.id}`;
+    return `/admin/finance/queue?request=${request.id}`;
   }
 
   private async safeSend(
@@ -101,133 +99,89 @@ export class FinanceNotificationService {
     ];
   }
 
-  /** Submitted → the role that owns the next outstanding approval step. */
-  async notifyApprovalNeeded(request: PaymentRequestEntity, role: Role) {
-    const message =
-      `درخواست پرداخت ${this.amountText(request)} از ${
-        request.requester?.name ?? 'یکی از همکاران'
-      } ` + `در انتظار تأیید شماست: ${request.title}`;
-
-    const userIds = await this.usersWithRole(role);
-
-    await Promise.all(
-      userIds.map((id) =>
-        this.safeSend(id, message, 'high', {
-          requestId: request.id,
-          link: this.link(request),
-        }),
-      ),
-    );
-  }
-
-  /** A step passed but the chain continues. */
-  async notifyStepApproved(request: PaymentRequestEntity) {
-    await this.safeSend(
-      request.requester.id,
-      `یک مرحله از تأیید درخواست «${request.title}» انجام شد.`,
-      'normal',
-      { requestId: request.id, link: this.link(request) },
-    );
-  }
-
-  /** Fully approved → the Finance queue. */
-  async notifyReadyToPay(request: PaymentRequestEntity) {
-    const message = `درخواست پرداخت «${
-      request.title
-    }» به مبلغ ${this.amountText(request)} تأیید شد و آماده پرداخت است.`;
-
-    const financeUsers = await this.usersWithRole(Role.FINANCE);
-
-    await Promise.all(
-      financeUsers.map((id) =>
-        this.safeSend(id, message, 'high', {
-          requestId: request.id,
-          link: this.link(request),
-        }),
-      ),
-    );
-
-    await this.safeSend(
-      request.requester.id,
-      'درخواست شما تأیید شد و به مالی رفت.',
-      'normal',
-      { requestId: request.id, link: this.link(request) },
-    );
-  }
-
-  async notifyNeedsInfo(request: PaymentRequestEntity, reason: string) {
-    await this.safeSend(
-      request.requester.id,
-      `درخواست «${request.title}» نیازمند اصلاح است: ${reason}`,
-      'high',
-      { requestId: request.id, link: this.link(request) },
-    );
-  }
-
-  async notifyRejected(request: PaymentRequestEntity, reason: string) {
-    await this.safeSend(
-      request.requester.id,
-      `درخواست «${request.title}» رد شد. دلیل: ${reason}`,
-      'high',
-      { requestId: request.id, link: this.link(request) },
-    );
-  }
-
-  async notifyPaid(request: PaymentRequestEntity, referenceNumber?: string) {
-    const reference = referenceNumber ? ` شماره پیگیری ${referenceNumber}` : '';
-
-    await this.safeSend(
-      request.requester.id,
-      `درخواست «${request.title}» پرداخت شد.${reference}`,
-      'normal',
-      { requestId: request.id, link: this.link(request) },
-    );
+  private scheduleAmount(schedule: {
+    amountMinor: number;
+    currency: Currency;
+  }): string {
+    const minor = readBigint(schedule.amountMinor);
+    return schedule.currency === Currency.IRR
+      ? formatTomanFa(toRial(minor, Currency.IRR))
+      : `${(minor / 100).toLocaleString('fa-IR')} ${schedule.currency}`;
   }
 
   /**
-   * A subscription is coming up for renewal.
-   *
-   * Addressed to the schedule's owner, not Finance, and phrased as a decision
-   * rather than an FYI — converting a passive notice into a spend decision is
-   * the entire value of renewal tracking. Silenceable: unlike an approval, this
-   * is advisory.
+   * The heads-up before a recurring expense is due, told only to the finance
+   * group. False when there is no group to tell.
    */
-  async notifyRenewalDue(
-    ownerId: number,
-    schedule: {
-      id: number;
-      title: string;
-      vendorName: string;
-      amountMinor: number;
-      currency: Currency;
-    },
-    daysRemaining: number,
-  ) {
-    if (await this.isMuted(ownerId)) {
-      return;
-    }
+  notifyRecurringSoon(schedule: {
+    title: string;
+    amountMinor: number;
+    currency: Currency;
+    nextDueDate: Date;
+  }) {
+    return this.financeGroup.announceRecurring({
+      title: schedule.title,
+      amount: this.scheduleAmount(schedule),
+      days: daysUntil(schedule.nextDueDate),
+    });
+  }
 
-    const amount =
-      schedule.currency === Currency.IRR
-        ? formatTomanFa(toRial(schedule.amountMinor, Currency.IRR))
-        : `${(schedule.amountMinor / 100).toLocaleString('fa-IR')} ${
-            schedule.currency
-          }`;
-
+  /**
+   * The last day of a recurring expense: the finance group and the owner.
+   * Without a group, everyone in Finance is told one by one. Whoever muted the
+   * finance category is left alone.
+   */
+  async notifyRecurringDue(schedule: {
+    id: number;
+    title: string;
+    amountMinor: number;
+    currency: Currency;
+    nextDueDate: Date;
+    owner: { id: number };
+  }) {
+    const inGroup = await this.notifyRecurringSoon(schedule);
     const when =
-      daysRemaining <= 1
-        ? 'فردا'
-        : `تا ${daysRemaining.toLocaleString('fa-IR')} روز دیگر`;
+      daysUntil(schedule.nextDueDate) < 0
+        ? 'سررسیدش گذشته'
+        : 'امروز سررسید است';
+    const message = `«${schedule.title}» ${when} — ${this.scheduleAmount(
+      schedule,
+    )}.`;
 
-    await this.safeSend(
-      ownerId,
-      `«${schedule.title}» (${schedule.vendorName}) ${when} تمدید می‌شود — ${amount}. ادامه می‌دهیم؟`,
-      daysRemaining <= 7 ? 'high' : 'normal',
-      {
+    const recipients = new Set([
+      ...(inGroup ? [] : await this.usersWithRole(Role.FINANCE)),
+      schedule.owner.id,
+    ]);
+
+    for (const id of recipients) {
+      if (await this.isMuted(id)) continue;
+      await this.safeSend(id, message, 'high', {
         recurringExpenseId: schedule.id,
         link: '/admin/finance/recurring',
-      },
-    );
+      });
+    }
+  }
+
+  /** Tells whoever raised a request that it is paid, with the tracking number. */
+  async notifyPaid(
+    request: PaymentRequestEntity,
+    payments: { amount: number; reference?: string }[],
+  ) {
+    const userId = request.requester.id;
+    if (await this.isMuted(userId)) return;
+
+    const total = payments.reduce((sum, p) => sum + Number(p.amount), 0);
+    const references = payments.map((p) => p.reference).filter(Boolean);
+    const message =
+      `درخواست پرداخت «${request.title}» پرداخت شد — ${formatTomanFa(total)}.` +
+      (references.length ? ` شمارهٔ پیگیری: ${references.join('، ')}` : '');
+
+    await this.safeSend(userId, message, 'normal', {
+      paymentRequestId: request.id,
+      link: request.selfService
+        ? `/dashboard/payment-requests?request=${request.id}`
+        : this.link(request),
+    });
   }
 
   /** A payment is past its deadline and still sitting in the queue. */
@@ -251,78 +205,5 @@ export class FinanceNotificationService {
         }),
       ),
     );
-  }
-
-  /**
-   * An approval has been sitting untouched. Nudges the role that owns it; the
-   * escalation to admin is what stops a request dying in someone's inbox.
-   */
-  async notifyStaleApprovals(
-    byRole: Map<Role, PaymentRequestEntity[]>,
-    escalateToAdmin: boolean,
-  ) {
-    for (const [role, requests] of byRole) {
-      if (requests.length === 0) continue;
-
-      const message = `${requests.length.toLocaleString(
-        'fa-IR',
-      )} درخواست پرداخت بیش از سه روز است در انتظار تأیید شماست.`;
-
-      const targets = await this.usersWithRole(role);
-
-      await Promise.all(
-        targets.map((id) =>
-          this.safeSend(id, message, 'normal', {
-            link: '/admin/finance/approvals',
-          }),
-        ),
-      );
-
-      if (escalateToAdmin && role !== Role.ADMIN) {
-        const admins = await this.usersWithRole(Role.ADMIN);
-        await Promise.all(
-          admins.map((id) =>
-            this.safeSend(
-              id,
-              `${requests.length.toLocaleString(
-                'fa-IR',
-              )} درخواست پرداخت بیش از سه روز بدون تأیید مانده است.`,
-              'normal',
-              { link: '/admin/finance/approvals' },
-            ),
-          ),
-        );
-      }
-    }
-  }
-
-  /** Monthly close is ready to look at. Advisory, so silenceable. */
-  async notifyMonthlyReport(userIds: number[], label: string) {
-    await Promise.all(
-      userIds.map(async (id) => {
-        if (await this.isMuted(id)) return;
-
-        await this.safeSend(id, `گزارش مالی ${label} آماده است.`, 'low', {});
-      }),
-    );
-  }
-
-  async notifyPaymentFailed(request: PaymentRequestEntity, reason: string) {
-    const message = `پرداخت درخواست «${request.title}» انجام نشد و به صف پرداخت برگشت. دلیل: ${reason}`;
-
-    const financeUsers = await this.usersWithRole(Role.FINANCE);
-
-    await Promise.all([
-      ...financeUsers.map((id) =>
-        this.safeSend(id, message, 'high', {
-          requestId: request.id,
-          link: this.link(request),
-        }),
-      ),
-      this.safeSend(request.requester.id, message, 'high', {
-        requestId: request.id,
-        link: this.link(request),
-      }),
-    ]);
   }
 }

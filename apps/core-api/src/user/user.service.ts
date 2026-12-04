@@ -14,10 +14,7 @@ import { EmployeeProfileEntity } from 'src/attendance/entities/employee-profile.
 import { EmployeeShiftEntity } from 'src/attendance/entities/employee-shift.entity';
 import { JobGroupEntity } from 'src/attendance/entities/job-group.entity';
 import { LeaveBalanceEntity } from 'src/attendance/entities/leave-balance.entity';
-import { ApprovalStepEntity } from 'src/finance/entities/approval-step.entity';
-import { FinanceActivityEntity } from 'src/finance/entities/finance-activity.entity';
 import { PaymentRequestEntity } from 'src/finance/entities/payment-request.entity';
-import { PaymentEntity } from 'src/finance/entities/payment.entity';
 import { PayrollLineEntity } from 'src/finance/entities/payroll-line.entity';
 import { SalaryChangeEntity } from 'src/finance/entities/salary-change.entity';
 import { RequestAttachmentEntity } from 'src/finance/entities/request-attachment.entity';
@@ -147,9 +144,9 @@ export class UserService extends BaseRepositoryService<UserEntity> {
   /**
    * Hard-deletes a user and everything that can safely go with them.
    *
-   * Finance history is deliberately *not* deletable: a payment request or a
-   * recorded payment is audit evidence, and removing the person who raised or
-   * made it would leave an unexplained gap. Such a user is refused here — the
+   * Finance history is deliberately *not* deletable: a payment request is
+   * evidence, and removing the person who raised
+   * it would leave an unexplained gap. Such a user is refused here — the
    * right action is to strip their roles, not erase them.
    *
    * Attendance follows the same rule: a profile with any recorded day or
@@ -163,18 +160,11 @@ export class UserService extends BaseRepositoryService<UserEntity> {
       requester: id,
     });
 
-    const paymentsMade = await this.em.count(PaymentEntity, { paidBy: id });
-
     const salaryHistory = await this.em.count(SalaryChangeEntity, { user: id });
 
     const payrollLines = await this.em.count(PayrollLineEntity, { user: id });
 
-    if (
-      financeFootprint > 0 ||
-      paymentsMade > 0 ||
-      salaryHistory > 0 ||
-      payrollLines > 0
-    ) {
+    if (financeFootprint > 0 || salaryHistory > 0 || payrollLines > 0) {
       throw new ConflictException(
         'این کاربر سابقه مالی دارد و قابل حذف نیست. به جای حذف، نقش‌های او را بردارید.',
       );
@@ -196,12 +186,6 @@ export class UserService extends BaseRepositoryService<UserEntity> {
 
     await this.withTransaction(async (em) => {
       // Nullable back-references from finance records the user only touched.
-      await em.nativeUpdate(
-        FinanceActivityEntity,
-        { actor: id },
-        { actor: null },
-      );
-      await em.nativeUpdate(ApprovalStepEntity, { actor: id }, { actor: null });
       await em.nativeUpdate(
         RequestAttachmentEntity,
         { uploadedBy: id },

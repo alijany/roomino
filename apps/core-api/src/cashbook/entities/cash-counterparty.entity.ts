@@ -21,11 +21,9 @@ export class CashCounterpartyEntity extends BaseEntity {
   @Property({ nullable: true })
   accountHolder?: string;
 
+  /** Account number, شبا or card number — whichever they gave. */
   @Property({ nullable: true, length: 34 })
-  sheba?: string;
-
-  @Property({ nullable: true, length: 16 })
-  cardNumber?: string;
+  accountNumber?: string;
 
   @Property({ nullable: true, length: 20 })
   phone?: string;
@@ -33,6 +31,10 @@ export class CashCounterpartyEntity extends BaseEntity {
   /** کد ملی or شناسهٔ ملی — also what tells two spellings of one name apart. */
   @Property({ nullable: true, length: 20 })
   nationalId?: string;
+
+  /** کد کارگاه at social insurance. */
+  @Property({ nullable: true, length: 20 })
+  insuranceWorkshopCode?: string;
 
   @Property({ nullable: true })
   notes?: string;

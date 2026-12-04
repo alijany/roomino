@@ -11,7 +11,6 @@ import {
   Matches,
   MaxLength,
   Min,
-  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import {
@@ -20,16 +19,6 @@ import {
   CashFlowClass,
   CashKind,
 } from '../cashbook.constants';
-
-/** Removes spaces and dashes; an empty box becomes null so it can be cleared. */
-const compact =
-  (upper = false) =>
-  ({ value }: { value: unknown }) => {
-    if (typeof value !== 'string') return value;
-    const text = value.replace(/[\s-]/g, '');
-    if (!text) return null;
-    return upper ? text.toUpperCase() : text;
-  };
 
 const toBool = ({ value }: { value: unknown }) =>
   value === true || value === 'true';
@@ -102,21 +91,10 @@ export class CreateCashCounterpartyDto {
   @IsOptional() @IsEnum(CashCounterpartyKind) kind?: CashCounterpartyKind;
   @IsOptional() @IsString() @MaxLength(100) bankName?: string;
   @IsOptional() @IsString() @MaxLength(150) accountHolder?: string;
-
-  /** Spaces and dashes are dropped; an empty box clears it. */
-  @IsOptional()
-  @Transform(compact(true))
-  @ValidateIf((_, v) => v !== null)
-  @Matches(/^IR\d{24}$/, { message: 'شمارهٔ شبا باید IR و ۲۴ رقم باشد' })
-  sheba?: string | null;
-
-  @IsOptional()
-  @Transform(compact())
-  @ValidateIf((_, v) => v !== null)
-  @Matches(/^\d{16}$/, { message: 'شمارهٔ کارت باید ۱۶ رقم باشد' })
-  cardNumber?: string | null;
+  @IsOptional() @IsString() @MaxLength(34) accountNumber?: string;
 
   @IsOptional() @IsString() @MaxLength(20) phone?: string;
+  @IsOptional() @IsString() @MaxLength(20) insuranceWorkshopCode?: string;
   @IsOptional() @IsString() @MaxLength(20) nationalId?: string;
   @IsOptional() @IsString() @MaxLength(500) notes?: string;
   @IsOptional() @IsBoolean() official?: boolean;
@@ -160,8 +138,12 @@ export class CreateCashTransactionDto {
   @IsOptional() @Type(() => Number) @IsInt() categoryId?: number;
   @IsOptional() @Type(() => Number) @IsInt() counterpartyId?: number;
 
-  /** A new counterparty typed in place of picking one. */
+  /** A name typed in place of picking a counterparty. */
   @IsOptional() @IsString() @MaxLength(200) counterpartyName?: string;
+  /** Keep that name in the counterparties; otherwise it stays on this entry. */
+  @IsOptional() @IsBoolean() saveCounterparty?: boolean;
+  @IsOptional() @IsString() @MaxLength(34) accountNumber?: string;
+  @IsOptional() @IsString() @MaxLength(20) nationalId?: string;
 
   /** Defaults to the Jalali month of `date`. */
   @IsOptional() @Type(() => Number) @IsInt() @Min(1400) periodYear?: number;

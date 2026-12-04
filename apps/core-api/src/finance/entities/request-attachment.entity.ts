@@ -1,10 +1,9 @@
-import { Entity, Enum, ManyToOne, Property } from '@mikro-orm/core';
+import { Entity, ManyToOne, Property } from '@mikro-orm/core';
 import { BaseEntity } from '../../libs/orm/orm.entity.base';
 import { UserEntity } from '../../user/user.entity';
-import { AttachmentKind } from '../finance.constants';
 import { PaymentRequestEntity } from './payment-request.entity';
 
-/** An invoice, quote, contract or receipt hanging off a payment request. */
+/** A picture or PDF of the bill. */
 @Entity()
 export class RequestAttachmentEntity extends BaseEntity {
   @ManyToOne(() => PaymentRequestEntity)
@@ -28,9 +27,6 @@ export class RequestAttachmentEntity extends BaseEntity {
 
   @Property()
   sizeBytes: number;
-
-  @Enum({ items: () => AttachmentKind, default: AttachmentKind.INVOICE })
-  kind: AttachmentKind = AttachmentKind.INVOICE;
 
   @ManyToOne(() => UserEntity, { nullable: true })
   uploadedBy?: UserEntity;

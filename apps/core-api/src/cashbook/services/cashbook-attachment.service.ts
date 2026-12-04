@@ -56,6 +56,22 @@ export class CashbookAttachmentService {
     };
   }
 
+  /** The files of several entries, for a caller that has checked access itself. */
+  async filesFor(transactionIds: number[]) {
+    if (!transactionIds.length) return [];
+    const rows = await this.em.find(
+      CashTransactionAttachmentEntity,
+      { transaction: { $in: transactionIds } },
+      { orderBy: { id: 'ASC' } },
+    );
+    return Promise.all(
+      rows.map(async (a) => ({
+        transactionId: a.transaction.id,
+        ...(await this.view(a)),
+      })),
+    );
+  }
+
   async list(transactionId: number, canSeeUnofficial: boolean) {
     await this.transaction(transactionId, canSeeUnofficial);
     const rows = await this.em.find(

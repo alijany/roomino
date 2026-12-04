@@ -5,6 +5,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  BadRequestException,
   OnApplicationBootstrap,
 } from '@nestjs/common';
 import { CATALOG } from '../cashbook.catalog';
@@ -230,9 +231,24 @@ export class CashbookLookupService implements OnApplicationBootstrap {
   async updateTag(id: number, dto: UpdateCashTagDto) {
     const tag = await this.em.findOne(CashTagEntity, { id });
     if (!tag) throw new NotFoundException('برچسب یافت نشد');
-    this.em.assign(tag, dto);
+    const name = dto.name?.trim();
+    if (
+      name &&
+      (await this.em.count(CashTagEntity, { name, id: { $ne: id } }))
+    ) {
+      throw new BadRequestException('برچسبی با این نام هست');
+    }
+    this.em.assign(tag, { ...dto, ...(name ? { name } : {}) });
     await this.em.flush();
     return tag;
+  }
+
+  /** Also takes it off every transaction that carries it. */
+  async removeTag(id: number) {
+    const tag = await this.em.findOne(CashTagEntity, { id });
+    if (!tag) throw new NotFoundException('برچسب یافت نشد');
+    await this.em.removeAndFlush(tag);
+    return { ok: true };
   }
 
   // --- helpers used by transactions and import --------------------------------

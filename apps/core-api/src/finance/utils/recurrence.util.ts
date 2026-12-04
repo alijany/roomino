@@ -67,36 +67,12 @@ export function daysUntil(due: Date, now: Date = new Date()): number {
   return Math.round((b - a) / 86_400_000);
 }
 
-/**
- * The reminder window that applies right now, or null.
- *
- * Windows are checked largest-first and compared against what has already been
- * sent this cycle, so a daily job warns once per window rather than every
- * morning between 30 days out and the due date.
- */
-export function dueReminderWindow(
-  due: Date,
-  reminderDays: number[],
-  alreadySent?: number,
+/** Time to pay: within the schedule's lead time, or already past due. */
+export function isDue(
+  schedule: { active: boolean; nextDueDate: Date; leadDays: number },
   now: Date = new Date(),
-): number | null {
-  const remaining = daysUntil(due, now);
-
-  if (remaining < 0) {
-    return null;
-  }
-
-  const windows = [...(reminderDays ?? [])].sort((a, b) => b - a);
-
-  for (const window of windows) {
-    if (remaining <= window) {
-      // Smaller number = closer to the deadline = a later window than the last.
-      if (alreadySent === undefined || window < alreadySent) {
-        return window;
-      }
-      return null;
-    }
-  }
-
-  return null;
+): boolean {
+  return (
+    schedule.active && daysUntil(schedule.nextDueDate, now) <= schedule.leadDays
+  );
 }

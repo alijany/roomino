@@ -21,9 +21,9 @@ It is independent of the payment-request flow in `finance/`.
 - A category's direction must match the transaction kind; transfers have no category and
   need two different accounts.
 - Balance = opening balance + receipts − payments ± transfers, voided rows excluded.
-- Entries marked **غیررسمی** are visible/creatable only to `admin` and `senior_finance`,
-  enforced in the controller. Everyone else sees official entries only.
-- The module is open to `finance` and `admin`; the sheet import to `admin` and `senior_finance`.
+- `admin` and every finance role (`finance`, `finance_manager`, `senior_finance`) have
+  the whole cashbook, entries marked **غیررسمی** included.
+- The sheet import is open to the same roles.
 
 ## Import from the old sheet
 

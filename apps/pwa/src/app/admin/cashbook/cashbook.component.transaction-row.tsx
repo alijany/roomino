@@ -21,7 +21,7 @@ export function TransactionRow({
     tx.kind === 'transfer'
       ? `${tx.account.name} ← ${tx.toAccount?.name ?? ''}`
       : tx.category?.name ?? KIND_LABELS[tx.kind];
-  const sub = [tx.counterparty?.name, tx.description].filter(Boolean).join(' · ');
+  const sub = [tx.counterparty?.name ?? tx.payeeName, tx.description].filter(Boolean).join(' · ');
 
   return (
     <div className={`flex items-center gap-3 py-2.5 ${tx.voided ? 'opacity-50' : ''}`}>

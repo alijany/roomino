@@ -39,26 +39,6 @@ import {
   iranWeekday,
   tehranToday,
 } from '../attendance/utils/attendance-time.util';
-import { ApprovalStepEntity } from '../finance/entities/approval-step.entity';
-import { ExpenseCategoryEntity } from '../finance/entities/expense-category.entity';
-import { FinanceActivityEntity } from '../finance/entities/finance-activity.entity';
-import { PayeeAccountEntity } from '../finance/entities/payee-account.entity';
-import { PaymentEntity } from '../finance/entities/payment.entity';
-import { PaymentRequestEntity } from '../finance/entities/payment-request.entity';
-import { PaymentSourceEntity } from '../finance/entities/payment-source.entity';
-import { RecurringExpenseEntity } from '../finance/entities/recurring-expense.entity';
-import { VendorEntity } from '../finance/entities/vendor.entity';
-import {
-  ApprovalStepStatus,
-  BillingCalendar,
-  Currency,
-  FinanceActivityAction,
-  PayeeAccountType,
-  PaymentRequestStatus,
-  PaymentSourceType,
-  PaymentStatus,
-  RecurrenceCycle,
-} from '../finance/finance.constants';
 import { MeetingRoomEntity } from '../meeting/entities/meeting-room.entity';
 import { ReservationEntity } from '../meeting/entities/reservation.entity';
 import {
@@ -173,7 +153,7 @@ async function seed(em: EntityManager) {
       );
     }
   }
-  const [admin, finance, approver, hr, employee] = users;
+  const [admin, , approver, hr, employee] = users;
 
   const workplace = await ensure(
     WorkplaceEntity,
@@ -367,209 +347,10 @@ async function seed(em: EntityManager) {
     }
   }
 
-  const category = await em.findOne(ExpenseCategoryEntity, { code: 'other' });
-  if (!category)
-    throw new Error(
-      'Start the local API once to create default finance categories.',
-    );
-  const source = await ensure(
-    PaymentSourceEntity,
-    { label: `${prefix} · تنخواه اداری` },
-    {
-      label: `${prefix} · تنخواه اداری`,
-      type: PaymentSourceType.PETTY_CASH,
-      notes: demoDescription,
-    },
-  );
-  const vendors: VendorEntity[] = [];
-  const accounts: PayeeAccountEntity[] = [];
-  for (const name of ['تجهیزات اداری', 'خدمات ابری', 'اینترنت دفتر']) {
-    const vendor = await ensure(
-      VendorEntity,
-      { name: `${prefix} · ${name}` },
-      { name: `${prefix} · ${name}`, notes: demoDescription },
-    );
-    vendors.push(vendor);
-    accounts.push(
-      await ensure(
-        PayeeAccountEntity,
-        { vendor, label: 'حساب نمونه' },
-        {
-          vendor,
-          label: 'حساب نمونه',
-          type: PayeeAccountType.SHEBA,
-          holderName: vendor.name,
-          sheba: 'IR820540102680020817909002',
-          isDefault: true,
-        },
-      ),
-    );
-  }
-  const statuses = Object.values(PaymentRequestStatus);
-  for (const [i, status] of statuses.entries()) {
-    const title = `${prefix} · پرداخت ${status}`;
-    const vendor = vendors[i % vendors.length];
-    const account = accounts[i % accounts.length];
-    const pending = status === PaymentRequestStatus.PENDING_APPROVAL;
-    const paid = status === PaymentRequestStatus.PAID;
-    const decided = [
-      PaymentRequestStatus.APPROVED,
-      PaymentRequestStatus.SCHEDULED,
-      PaymentRequestStatus.PAID,
-      PaymentRequestStatus.REJECTED,
-      PaymentRequestStatus.FAILED,
-    ].includes(status);
-    const request = await ensure(
-      PaymentRequestEntity,
-      { requester: admin, title },
-      {
-        requester: admin,
-        title,
-        description: demoDescription,
-        category,
-        vendor,
-        payeeAccount: account,
-        payeeName: vendor.name,
-        payeeAccountType: account.type,
-        payeeAccountHolder: vendor.name,
-        payeeSheba: account.sheba,
-        amountMinor: (i + 1) * 1250000,
-        currency: Currency.IRR,
-        status,
-        dueDate: composeInstant(addDays(today, i - 4), '12:00'),
-        submittedAt:
-          status === PaymentRequestStatus.DRAFT
-            ? undefined
-            : composeInstant(addDays(today, -7), '10:00'),
-        decidedAt: decided
-          ? composeInstant(addDays(today, -3), '11:00')
-          : undefined,
-        paidAt: paid ? composeInstant(addDays(today, -2), '12:00') : undefined,
-        pendingRole: pending ? Role.APPROVER : undefined,
-        pendingSequence: pending ? 0 : undefined,
-        lastDecisionComment:
-          status === PaymentRequestStatus.NEEDS_INFO
-            ? 'لطفاً فاکتور نمونه را اضافه کنید.'
-            : status === PaymentRequestStatus.REJECTED
-            ? 'بودجه نمونه کافی نیست.'
-            : undefined,
-      },
-    );
-    if (pending || decided) {
-      await ensure(
-        ApprovalStepEntity,
-        { request, sequence: 0 },
-        {
-          request,
-          sequence: 0,
-          requiredRole: Role.APPROVER,
-          status: pending
-            ? ApprovalStepStatus.PENDING
-            : status === PaymentRequestStatus.REJECTED
-            ? ApprovalStepStatus.REJECTED
-            : ApprovalStepStatus.APPROVED,
-          actor: pending ? undefined : approver,
-          decidedAt: request.decidedAt,
-        },
-      );
-    }
-    await ensure(
-      FinanceActivityEntity,
-      { request, action: FinanceActivityAction.CREATED },
-      {
-        request,
-        actor: admin,
-        action: FinanceActivityAction.CREATED,
-        toStatus: PaymentRequestStatus.DRAFT,
-        comment: demoDescription,
-      },
-    );
-    if (paid || status === PaymentRequestStatus.FAILED) {
-      await ensure(
-        PaymentEntity,
-        { request },
-        {
-          request,
-          paymentSource: source,
-          paidBy: finance,
-          paidAt: request.paidAt ?? now,
-          settledAmountRial: request.amountMinor,
-          status: paid ? PaymentStatus.SUCCEEDED : PaymentStatus.FAILED,
-          referenceNumber: `DEMO-UI-${status}`,
-          notes: demoDescription,
-          failureReason: paid ? undefined : 'خطای انتقال نمونه',
-        },
-      );
-    }
-  }
-  for (const requiredRole of [Role.ADMIN, Role.APPROVER]) {
-    const title = `${prefix} · تأیید هزینه ${requiredRole}`;
-    const request = await ensure(
-      PaymentRequestEntity,
-      { requester: employee, title },
-      {
-        requester: employee,
-        title,
-        description: demoDescription,
-        category,
-        vendor: vendors[0],
-        payeeAccount: accounts[0],
-        payeeName: vendors[0].name,
-        payeeAccountType: PayeeAccountType.SHEBA,
-        payeeSheba: accounts[0].sheba,
-        amountMinor: 75000000,
-        dueDate: composeInstant(addDays(today, 5), '12:00'),
-        status: PaymentRequestStatus.PENDING_APPROVAL,
-        pendingRole: requiredRole,
-        pendingSequence: 0,
-        submittedAt: now,
-      },
-    );
-    await ensure(
-      ApprovalStepEntity,
-      { request, sequence: 0 },
-      { request, sequence: 0, requiredRole },
-    );
-    await ensure(
-      FinanceActivityEntity,
-      { request, action: FinanceActivityAction.SUBMITTED },
-      {
-        request,
-        actor: employee,
-        action: FinanceActivityAction.SUBMITTED,
-        toStatus: PaymentRequestStatus.PENDING_APPROVAL,
-        comment: demoDescription,
-      },
-    );
-  }
-  for (const [i, vendor] of vendors.entries()) {
-    await ensure(
-      RecurringExpenseEntity,
-      { title: `${prefix} · هزینه ماهانه ${i + 1}` },
-      {
-        title: `${prefix} · هزینه ماهانه ${i + 1}`,
-        vendor,
-        category,
-        payeeAccount: accounts[i],
-        defaultPaymentSource: source,
-        amountMinor: (i + 1) * 12000000,
-        cycle: RecurrenceCycle.MONTHLY,
-        calendar: BillingCalendar.JALALI,
-        nextDueDate: composeInstant(addDays(today, 15 + i * 5), '12:00'),
-        owner: admin,
-        reminderDays: [],
-        notes: demoDescription,
-      },
-    );
-  }
   for (const [message, link] of [
     [
       'به محیط نمونه خوش آمدید؛ ابزارهای سازمان در بخش مدیریت قرار دارند.',
       '/dashboard/management',
-    ],
-    [
-      'یک درخواست پرداخت نمونه در انتظار تأیید شماست.',
-      '/dashboard/finance/approvals',
     ],
     [
       'درخواست‌های مرخصی نمونه آماده بررسی هستند.',

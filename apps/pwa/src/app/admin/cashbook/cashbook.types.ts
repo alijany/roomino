@@ -33,8 +33,8 @@ export interface CashCounterparty {
   kind: CashCounterpartyKind;
   bankName?: string | null;
   accountHolder?: string | null;
-  sheba?: string | null;
-  cardNumber?: string | null;
+  insuranceWorkshopCode?: string | null;
+  accountNumber?: string | null;
   phone?: string | null;
   nationalId?: string | null;
   notes?: string | null;
@@ -67,11 +67,17 @@ export interface CashTransaction {
   toAccount: { id: number; name: string } | null;
   category: { id: number; code: string; name: string; groupName: string } | null;
   counterparty: { id: number; name: string } | null;
+  /** A one-off name, not in the counterparties. */
+  payeeName?: string | null;
+  accountNumber?: string | null;
+  nationalId?: string | null;
   description: string | null;
   reference: string | null;
   official: boolean;
   fromTasmino?: boolean;
   tags: Array<{ id: number; name: string }>;
+  /** Who recorded it. */
+  createdBy?: { id: number; name: string | null } | null;
   voided: boolean;
   voidReason: string | null;
   paymentRequest?: { id: number; title: string } | null;
@@ -108,6 +114,7 @@ export interface CreateCashTransactionDto {
   categoryId?: number;
   counterpartyId?: number;
   counterpartyName?: string;
+  saveCounterparty?: boolean;
   periodYear?: number;
   periodMonth?: number;
   description?: string;

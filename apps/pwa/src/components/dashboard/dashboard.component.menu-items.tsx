@@ -1,14 +1,13 @@
 'use client';
 
 import { cn } from "@/libs/style/style.util.helpers";
-import { Avatar, Dropdown } from "@/ui/atoms";
-import { IconChevronDown, IconLogout, IconReplace, IconUserFilled } from "@tabler/icons-react";
+import { IconChevronDown, IconUserFilled } from "@tabler/icons-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import React from "react";
+import { useReadyRequestCount, useRecurringDueCount } from "@/app/admin/finance/finance.api";
 import { useMyToday } from "@/app/dashboard/attendance/attendance.api";
 import { useMyOnCallSummary } from "@/app/dashboard/oncall/oncall.api";
-import { getRoleName } from "../auth/auth.constants.roles";
 import { useAuth } from "../auth/auth.context.provider";
 import { RouteItems, routeGroups } from "./dashboard.constants.route-groups";
 import type { RouteItem } from "./dashboard.constants.route-groups";
@@ -24,9 +23,22 @@ const accountRoutes = [RouteItems.profile, RouteItems.notifications];
 
 export function MenuItems({ className, itemClassName, onClose }: MenuItemsProps) {
   const pathname = usePathname();
-  const { logout, hasAnyRole, user, selectedRole, setSelectedRole } = useAuth();
+  const { hasAnyRole, selectedRole } = useAuth();
   const { data: attendance } = useMyToday();
   const { data: onCall } = useMyOnCallSummary();
+  const { data: recurringDue } = useRecurringDueCount(hasAnyRole(RouteItems.financeRecurring.roles));
+  const { data: readyRequests } = useReadyRequestCount(hasAnyRole(RouteItems.financeQueue.roles));
+  // Work waiting behind a menu link, by its address.
+  const counts: Record<string, number> = {
+    [RouteItems.financeRecurring.href]: recurringDue?.count ?? 0,
+    [RouteItems.financeQueue.href]: readyRequests?.count ?? 0,
+  };
+  const countBadge = (count: number) =>
+    count > 0 && (
+      <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-rose-500 px-1.5 text-xs font-semibold text-white">
+        {count.toLocaleString("fa-IR")}
+      </span>
+    );
   const [expandedGroup, setExpandedGroup] = React.useState<{
     pathname: string;
     id: string | null;
@@ -70,11 +82,6 @@ export function MenuItems({ className, itemClassName, onClose }: MenuItemsProps)
   );
   const visibleGroups = accessibleGroups.filter(group => group.workspace === workspace);
 
-  const userRoles = user?.roles?.map(r => ({
-    label: getRoleName(r.role),
-    value: r,
-  })) || [];
-
   if (!selectedRole) return null;
 
   const renderRoute = (route: RouteItem) => {
@@ -94,46 +101,14 @@ export function MenuItems({ className, itemClassName, onClose }: MenuItemsProps)
         )}
       >
         <span className="shrink-0" aria-hidden="true">{route.icon}</span>
-        <span className="min-w-0">{route.label}</span>
+        <span className="min-w-0 grow">{route.label}</span>
+        {countBadge(counts[route.href] ?? 0)}
       </Link>
     );
   };
 
   return (
     <nav className={cn("min-h-0", className)} aria-label="منوی پیشخوان">
-      <div className="shrink-0">
-        <Dropdown
-          items={userRoles}
-          value={selectedRole}
-          getKey={(item, index) => item?.id ?? index}
-          onChange={(value) => setSelectedRole(value)}
-          renderButton={() => (
-            <button
-              type="button"
-              aria-label={`انتخاب نقش، ${getRoleName(selectedRole.role)}`}
-              className="flex w-full items-center gap-3 rounded-2xl border border-neutral-100 p-3 text-right focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
-            >
-              <Avatar src={user?.profilePicture} name={user?.name} className="size-10 rounded-xl" />
-              <span className="flex min-w-0 grow flex-col items-start gap-1">
-                {user?.name?.trim() ? (
-                  <span className="max-w-full truncate text-sm text-slate-700">{user.name}</span>
-                ) : (
-                  <span dir="ltr" className="text-sm text-slate-700">{user?.phone}</span>
-                )}
-                <span className="max-w-full truncate text-xs text-slate-500">
-                  {getRoleName(selectedRole.role)}
-                </span>
-              </span>
-              <IconReplace size={18} className="shrink-0 text-slate-500" aria-hidden="true" />
-            </button>
-          )}
-          placeholder="انتخاب نقش"
-          variant="outline"
-          className="w-full"
-          buttonClassName="text-right"
-        />
-      </div>
-
       {canManage && (
         <div className="grid shrink-0 grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1" role="group" aria-label="انتخاب فضای کاری">
           {[
@@ -184,6 +159,7 @@ export function MenuItems({ className, itemClassName, onClose }: MenuItemsProps)
                 >
                   <span className="shrink-0" aria-hidden="true">{group.icon}</span>
                   <span className="grow">{group.label}</span>
+                  {!isExpanded && countBadge(group.routes.reduce((sum, route) => sum + (counts[route.href] ?? 0), 0))}
                   <IconChevronDown
                     className={cn("size-4 shrink-0 transition-transform motion-reduce:transition-none", isExpanded && "rotate-180")}
                     aria-hidden="true"
@@ -198,20 +174,6 @@ export function MenuItems({ className, itemClassName, onClose }: MenuItemsProps)
         </div>
       </div>
 
-      <div className="shrink-0 space-y-1 border-t border-neutral-100 pt-3">
-        {accountRoutes.map(renderRoute)}
-        <button
-          type="button"
-          onClick={() => {
-            logout();
-            onClose?.();
-          }}
-          className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2 text-right text-sm text-red-500 hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
-        >
-          <IconLogout className="size-5 shrink-0" aria-hidden="true" />
-          <span>خروج</span>
-        </button>
-      </div>
     </nav>
   );
 }

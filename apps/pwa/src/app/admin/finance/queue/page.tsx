@@ -10,44 +10,35 @@ import { ConfirmModal } from '@/ui/molecules/confirm-modal';
 import { addMonths, endOfMonth, format as formatDate, startOfMonth } from 'date-fns-jalali';
 import { endOfDay, startOfDay } from 'date-fns';
 import { IconCashBanknote, IconChevronLeft, IconChevronRight, IconPlus, IconSearch } from '@tabler/icons-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'react-toastify';
-import { TransactionForm } from '@/app/admin/cashbook/cashbook.component.transaction-form';
 import {
   usePaymentRequest,
   usePaymentRequests,
-  useRemoveQuickRequest,
-  useLinkCashTransaction,
-} from '@/app/dashboard/finance/finance.api';
-import { QuickRequestForm } from '@/app/dashboard/finance/finance.component.quick-form';
+  useRemoveRequest,
+} from '@/app/admin/finance/finance.api';
+import { RequestForm } from '@/app/admin/finance/finance.component.request-form';
 import { PayableTable } from './queue.component.table';
-import { PayableDetails, PayableView } from './queue.component.view';
+import { PayRequest } from '@/app/admin/finance/finance.component.pay-request';
+import { PayableView } from './queue.component.view';
 import {
-  Currency,
   PaymentRequest,
   PaymentRequestStatus,
   RequestFilterDto,
-  RequestScope,
-} from '@/app/dashboard/finance/finance.types';
+} from '@/app/admin/finance/finance.types';
 
-type StatusFilter = 'all' | 'payable' | 'pending' | 'paid' | 'removed';
+type StatusFilter = 'all' | 'payable' | 'paid' | 'removed';
 
 const STATUS_FILTERS: { value: StatusFilter; label: string }[] = [
   { value: 'all', label: 'همه وضعیت‌ها' },
   { value: 'payable', label: 'آماده پرداخت' },
-  { value: 'pending', label: 'در انتظار تأیید' },
   { value: 'paid', label: 'پرداخت‌شده' },
   { value: 'removed', label: 'حذف‌شده' },
 ];
 
 type DateMode = 'all' | 'month' | 'range';
 
-/**
- * The Finance work queue — the daily driver.
- *
- * Ordered by deadline with overdue first (the API decides this), because the
- * only question this screen answers is "what has to happen today".
- */
+/** What has to be paid, and what has been. */
 export default function PaymentQueuePage() {
   const [status, setStatus] = useState<StatusFilter>('all');
   const [mode, setMode] = useState<DateMode>('all');
@@ -57,7 +48,7 @@ export default function PaymentQueuePage() {
   const [requester, setRequester] = useState<PickableUser | null>(null);
   const [editing, setEditing] = useState<PaymentRequest | null>(null);
   const [removing, setRemoving] = useState<PaymentRequest | null>(null);
-  const remove = useRemoveQuickRequest();
+  const remove = useRemoveRequest();
   const [text, setText] = useState('');
   const [page, setPage] = useState(0);
   const [formOpen, setFormOpen] = useState(false);
@@ -79,9 +70,7 @@ export default function PaymentQueuePage() {
 
     switch (status) {
       case 'payable':
-        return { ...base, scope: RequestScope.PAYABLE };
-      case 'pending':
-        return { ...base, status: [PaymentRequestStatus.PENDING_APPROVAL] };
+        return { ...base, status: [PaymentRequestStatus.APPROVED] };
       case 'paid':
         return { ...base, status: [PaymentRequestStatus.PAID] };
       case 'removed':
@@ -103,6 +92,18 @@ export default function PaymentQueuePage() {
     };
 
   const { data, error, isLoading, refresh } = usePaymentRequests(filters);
+
+  // «?request=12» opens that one: notifications and the ledger link here.
+  const [linked, setLinked] = useState<number>();
+  const { data: opened } = usePaymentRequest(linked);
+  useEffect(() => {
+    setLinked(Number(new URLSearchParams(window.location.search).get('request')) || undefined);
+  }, []);
+  useEffect(() => {
+    if (!opened) return;
+    setViewing(opened);
+    setLinked(undefined);
+  }, [opened]);
 
   return (
     <RoleProtectedRoute allowedRoles={RouteItems.financeQueue.roles}>
@@ -238,9 +239,9 @@ export default function PaymentQueuePage() {
           </div>
         </div>
 
-        {formOpen && <QuickRequestForm onClose={() => setFormOpen(false)} onSaved={refresh} />}
+        {formOpen && <RequestForm onClose={() => setFormOpen(false)} onSaved={refresh} />}
         {editing && (
-          <QuickRequestForm key={editing.id} editing={editing} onClose={() => setEditing(null)} onSaved={refresh} />
+          <RequestForm key={editing.id} editing={editing} onClose={() => setEditing(null)} onSaved={refresh} />
         )}
         <ConfirmModal
           isOpen={removing !== null}
@@ -279,54 +280,8 @@ export default function PaymentQueuePage() {
             }}
           />
         )}
-        {paying && <PayRequest request={paying} onClose={() => setPaying(null)} onPaid={refresh} />}
+        {paying && <PayRequest requestId={paying.id} onClose={() => setPaying(null)} onPaid={refresh} />}
       </DashbaordLayout>
     </RoleProtectedRoute>
-  );
-}
-
-/** Paying is recording a ledger entry against the request; there may be several. */
-function PayRequest({
-  request,
-  onClose,
-  onPaid,
-}: {
-  request: PaymentRequest;
-  onClose: () => void;
-  onPaid: () => void;
-}) {
-  const { data } = usePaymentRequest(request.id);
-  const link = useLinkCashTransaction();
-
-  if (!data) return null;
-
-  // A foreign amount is not what leaves the rial account.
-  const total = data.currency === Currency.IRR ? Number(data.amountMinor) : 0;
-  const paid = (request.transactions ?? []).reduce((sum, t) => sum + t.amount, 0);
-  const due = total ? Math.max(total - paid, 0) : undefined;
-
-  return (
-    <TransactionForm
-      isOpen
-      onClose={onClose}
-      prefill={{
-        amount: due || undefined,
-        request: <PayableDetails request={request} />,
-        settle: { due },
-      }}
-      onSaved={async (cashTransactionId, settles) => {
-        if (!cashTransactionId) return;
-        try {
-          await link.submit({
-            id: request.id,
-            cashTransactionId,
-            settles: !!settles,
-          });
-          onPaid();
-        } catch (error) {
-          toast.error((error as Error)?.message ?? 'تراکنش ثبت شد، اما به درخواست وصل نشد');
-        }
-      }}
-    />
   );
 }

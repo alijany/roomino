@@ -13,10 +13,10 @@ const empty = {
   name: '',
   bankName: '',
   accountHolder: '',
-  sheba: '',
-  cardNumber: '',
+  accountNumber: '',
   phone: '',
   nationalId: '',
+  insuranceWorkshopCode: '',
   notes: '',
   official: false,
   active: true,
@@ -49,10 +49,10 @@ export function CounterpartyFormModal({
             name: counterparty.name,
             bankName: counterparty.bankName ?? '',
             accountHolder: counterparty.accountHolder ?? '',
-            sheba: counterparty.sheba ?? '',
-            cardNumber: counterparty.cardNumber ?? '',
+            accountNumber: counterparty.accountNumber ?? '',
             phone: counterparty.phone ?? '',
             nationalId: counterparty.nationalId ?? '',
+            insuranceWorkshopCode: counterparty.insuranceWorkshopCode ?? '',
             notes: counterparty.notes ?? '',
             official: counterparty.official,
             active: counterparty.active,
@@ -67,11 +67,10 @@ export function CounterpartyFormModal({
         name: form.name.trim(),
         bankName: form.bankName.trim(),
         accountHolder: form.accountHolder.trim(),
-        // Empty boxes clear the value; the server checks the format of what is filled.
-        sheba: form.sheba.trim() || null,
-        cardNumber: form.cardNumber.trim() || null,
+        accountNumber: form.accountNumber.trim(),
         phone: form.phone.trim(),
         nationalId: form.nationalId.trim(),
+        insuranceWorkshopCode: form.insuranceWorkshopCode.trim(),
         notes: form.notes.trim(),
         // Only those who may see unofficial entries can change it; for the rest the server's default stands.
         official: canSeeUnofficial ? form.official : undefined,
@@ -118,15 +117,14 @@ export function CounterpartyFormModal({
             </div>
           </div>
 
-          <div className="grid items-start gap-4 sm:grid-cols-2">
-            <div>
-              {label('شمارهٔ شبا')}
-              <Input {...ltr} placeholder="IR" value={form.sheba} onChange={(e) => setForm({ ...form, sheba: e.target.value })} />
-            </div>
-            <div>
-              {label('شمارهٔ کارت')}
-              <Input {...ltr} value={form.cardNumber} onChange={(e) => setForm({ ...form, cardNumber: e.target.value })} />
-            </div>
+          <div>
+            {label('شماره حساب / شبا / کارت')}
+            <Input
+              {...ltr}
+              maxLength={34}
+              value={form.accountNumber}
+              onChange={(e) => setForm({ ...form, accountNumber: e.target.value })}
+            />
           </div>
 
           <div className="grid items-start gap-4 sm:grid-cols-2">
@@ -146,6 +144,16 @@ export function CounterpartyFormModal({
               {label('کد ملی / شناسهٔ ملی')}
               <Input {...ltr} value={form.nationalId} onChange={(e) => setForm({ ...form, nationalId: e.target.value })} />
             </div>
+          </div>
+
+          <div>
+            {label('کد کارگاهی بیمه')}
+            <Input
+              {...ltr}
+              maxLength={20}
+              value={form.insuranceWorkshopCode}
+              onChange={(e) => setForm({ ...form, insuranceWorkshopCode: e.target.value })}
+            />
           </div>
 
           <div>

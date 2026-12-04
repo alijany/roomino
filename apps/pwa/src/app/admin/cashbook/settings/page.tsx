@@ -5,7 +5,7 @@ import { RouteItems } from '@/components/dashboard/dashboard.constants.route-gro
 import { DashbaordLayout } from '@/components/dashboard/dashboard.layout';
 import { Badge, Button, Dropdown, Input, ToggleSwitch } from '@/ui/atoms';
 import { DataView } from '@/ui/molecules';
-import { IconCategory2, IconPlus } from '@tabler/icons-react';
+import { IconPlus, IconSettings } from '@tabler/icons-react';
 import { useState } from 'react';
 import { toast } from 'react-toastify';
 import {
@@ -13,13 +13,15 @@ import {
   useSaveCashCategory,
   useSaveCashTag,
 } from '../cashbook.api';
+import { CashTelegramSettings } from '../cashbook.component.telegram';
 import { FLOW_CLASS_LABELS } from '../cashbook.constants';
 import { CashFlowClass } from '../cashbook.types';
 
-type Tab = 'categories' | 'tags';
+type Tab = 'categories' | 'tags' | 'general';
 const TABS: Array<{ id: Tab; label: string }> = [
   { id: 'categories', label: 'سرفصل‌ها' },
   { id: 'tags', label: 'برچسب‌ها' },
+  { id: 'general', label: 'تنظیمات' },
 ];
 
 export default function CashbookSettingsPage() {
@@ -54,11 +56,11 @@ export default function CashbookSettingsPage() {
         <div className="flex grow flex-col space-y-3 overflow-hidden">
           <div className="ui-page-header">
             <div className="ui-page-icon">
-              <IconCategory2 className="size-6" />
+              <IconSettings className="size-6" />
             </div>
             <div className="min-w-0 flex-1 basis-48">
-              <h1>سرفصل‌ها و برچسب‌ها</h1>
-              <p>فهرست‌هایی که در ثبت تراکنش انتخاب می‌شوند.</p>
+              <h1>تنظیمات حسابداری نقدی</h1>
+              <p>سرفصل‌ها، برچسب‌ها و اعلان گروه مالی.</p>
             </div>
           </div>
 
@@ -77,17 +79,21 @@ export default function CashbookSettingsPage() {
                 {t.label}
               </button>
             ))}
-            <Input
-              containerClassName="ms-auto w-56"
-              placeholder="جستجو"
-              value={filter}
-              onChange={(e) => setFilter(e.target.value)}
-            />
+            {tab !== 'general' && (
+              <Input
+                containerClassName="ms-auto w-56"
+                placeholder="جستجو"
+                value={filter}
+                onChange={(e) => setFilter(e.target.value)}
+              />
+            )}
           </div>
 
           <div className="flex grow flex-col overflow-hidden ui-surface p-2">
             <div className="overflow-auto p-2 lg:p-3">
               <DataView data={meta.data} error={meta.error} isLoading={meta.isLoading} onRetry={meta.refresh}>
+                {tab === 'general' && <CashTelegramSettings />}
+
                 {tab === 'categories' && (
                   <div className="space-y-3">
                     <div className="grid gap-2 rounded-xl border border-dashed border-slate-300 p-3 sm:grid-cols-6">

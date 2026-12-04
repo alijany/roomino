@@ -9,7 +9,9 @@ import { CashTagEntity } from './entities/cash-tag.entity';
 import { CashTransactionAttachmentEntity } from './entities/cash-transaction-attachment.entity';
 import { CashTransactionLineEntity } from './entities/cash-transaction-line.entity';
 import { CashTransactionEntity } from './entities/cash-transaction.entity';
+import { NotificationModule } from '../notification/notification.module';
 import { S3StorageModule } from '../storage/s3-storage.module';
+import { CashbookTelegramService } from './services/cashbook-telegram.service';
 import { CashbookAccountService } from './services/cashbook-account.service';
 import { CashbookAttachmentService } from './services/cashbook-attachment.service';
 import { CashbookImportService } from './services/cashbook-import.service';
@@ -36,6 +38,7 @@ import { CashbookTransactionService } from './services/cashbook-transaction.serv
       CashTransactionAttachmentEntity,
     ]),
     S3StorageModule,
+    NotificationModule,
   ],
   controllers: [CashbookController],
   providers: [
@@ -46,6 +49,8 @@ import { CashbookTransactionService } from './services/cashbook-transaction.serv
     CashbookTransactionService,
     CashbookReportService,
     CashbookImportService,
+    CashbookTelegramService,
   ],
+  exports: [CashbookAttachmentService, CashbookTelegramService],
 })
 export class CashbookModule {}

@@ -58,6 +58,17 @@ export class CashTransactionEntity extends BaseEntity {
   @ManyToOne(() => CashCounterpartyEntity, { nullable: true })
   counterparty?: CashCounterpartyEntity;
 
+  /** Someone paid just this once: a name only, not kept in the counterparties. */
+  @Property({ nullable: true, length: 200 })
+  payeeName?: string;
+
+  /** The other side's account and کد/شناسه ملی, as they were for this payment. */
+  @Property({ nullable: true, length: 34 })
+  accountNumber?: string;
+
+  @Property({ nullable: true, length: 20 })
+  nationalId?: string;
+
   @Property({ nullable: true, length: 500 })
   description?: string;
 

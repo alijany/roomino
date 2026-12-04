@@ -22,7 +22,7 @@ import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../../auth/guards/roles.guard';
 import { StaffGuard } from '../../auth/guards/staff.guard';
 import { NormalizeNumbersPipe } from '../../libs/utils/pipe.normalizeNumbers';
-import { Role } from '../../roles/roles.constants';
+import { Role, expandRoles } from '../../roles/roles.constants';
 import { UserEntity } from '../../user/user.entity';
 import {
   CreateCashAccountDto,
@@ -48,21 +48,23 @@ import { CashbookImportService } from '../services/cashbook-import.service';
 import { CashbookLookupService } from '../services/cashbook-lookup.service';
 import { CashbookReportService } from '../services/cashbook-report.service';
 import { CashbookTasminoService } from '../services/cashbook-tasmino.service';
+import { CashbookTelegramService } from '../services/cashbook-telegram.service';
 import { CashbookTransactionService } from '../services/cashbook-transaction.service';
 
+const CASHBOOK_ROLES = [Role.FINANCE, Role.FINANCE_MANAGER, Role.ADMIN];
+
 /**
- * «حسابداری نقدی». Open to finance and admins; entries marked غیررسمی are
- * visible only to admins and the senior finance expert, enforced here and not
- * just hidden in the UI.
+ * «حسابداری نقدی». Every finance role and admins have all of it, entries
+ * marked غیررسمی included.
  */
 const canSeeUnofficial = (user: UserEntity) => {
   const roles = user.roles.getItems().map((r) => r.role);
-  return roles.includes(Role.ADMIN) || roles.includes(Role.SENIOR_FINANCE);
+  return expandRoles(roles).some((r) => CASHBOOK_ROLES.includes(r));
 };
 
 @Controller('admin/cashbook')
 @UseGuards(JwtAuthGuard, StaffGuard, RolesGuard)
-@Roles(Role.FINANCE, Role.ADMIN)
+@Roles(...CASHBOOK_ROLES)
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class CashbookController {
   constructor(
@@ -73,6 +75,7 @@ export class CashbookController {
     private readonly transactions: CashbookTransactionService,
     private readonly reports: CashbookReportService,
     private readonly importer: CashbookImportService,
+    private readonly telegram: CashbookTelegramService,
   ) {}
 
   // --- lookups ---------------------------------------------------------------
@@ -153,6 +156,11 @@ export class CashbookController {
     return this.lookups.updateTag(id, dto);
   }
 
+  @Delete('tags/:id')
+  removeTag(@Param('id', ParseIntPipe) id: number) {
+    return this.lookups.removeTag(id);
+  }
+
   // --- transactions ----------------------------------------------------------
 
   @Get('transactions')
@@ -230,7 +238,6 @@ export class CashbookController {
   }
 
   @Post('import')
-  @Roles(Role.ADMIN, Role.SENIOR_FINANCE)
   import(@Body() dto: ImportCashDto, @CurrentUser() user: UserEntity) {
     return this.importer.run(dto, user);
   }
@@ -288,5 +295,27 @@ export class CashbookController {
     @CurrentUser() user: UserEntity,
   ) {
     return this.attachments.remove(id, attachmentId, canSeeUnofficial(user));
+  }
+
+  // --- the finance team's Telegram group ------------------------------------
+
+  @Get('telegram')
+  telegramStatus() {
+    return this.telegram.status();
+  }
+
+  @Post('telegram/link')
+  telegramLink() {
+    return this.telegram.link();
+  }
+
+  @Post('telegram/test')
+  telegramTest() {
+    return this.telegram.test();
+  }
+
+  @Delete('telegram')
+  telegramDisconnect() {
+    return this.telegram.disconnect();
   }
 }

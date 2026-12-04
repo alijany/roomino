@@ -5,7 +5,6 @@ import {
   IconBuildingBank,
   IconArrowsExchange,
   IconBook2,
-  IconCategory2,
   IconFileImport,
   IconCashBanknote,
   IconCalendarCog,
@@ -107,7 +106,7 @@ export const RouteItems = {
   management: {
     href: "/admin/dashboard",
     label: "مرکز مدیریت",
-    roles: [Role.ADMIN, Role.HR, Role.FINANCE],
+    roles: [Role.ADMIN, Role.HR, Role.FINANCE, Role.FINANCE_MANAGER],
     icon: <IconSettings className="size-5" />
   },
 
@@ -118,36 +117,23 @@ export const RouteItems = {
     roles: false as const,
     icon: <IconReceipt className="size-5" />
   },
-  financeMyRequests: {
-    href: "/dashboard/finance/my-requests",
-    label: "درخواست‌های پرداخت من",
+  myPaymentRequests: {
+    href: "/dashboard/payment-requests",
+    label: "درخواست پرداخت",
     roles: false as const,
-    icon: <IconReceipt className="size-5" />
-  },
-  financeApprovals: {
-    href: "/admin/finance/approvals",
-    label: "در انتظار تأیید من",
-    roles: [Role.APPROVER, Role.ADMIN],
-    icon: <IconChecklist className="size-5" />
+    icon: <IconCashBanknote className="size-5" />
   },
   financeQueue: {
     href: "/admin/finance/queue",
-    label: "درخواست‌های پرداختنی",
-    roles: [Role.FINANCE, Role.ADMIN],
+    label: "پرداختنی‌ها",
+    roles: [Role.FINANCE, Role.FINANCE_MANAGER, Role.ADMIN],
     icon: <IconCashBanknote className="size-5" />
   },
   financeRecurring: {
     href: "/admin/finance/recurring",
     label: "هزینه‌های دوره‌ای",
-    roles: [Role.FINANCE, Role.ADMIN, Role.PERSONNEL],
+    roles: [Role.FINANCE, Role.FINANCE_MANAGER, Role.ADMIN, Role.PERSONNEL],
     icon: <IconRepeat className="size-5" />
-  },
-  financeSources: {
-    href: "/admin/finance/sources",
-    // Holds the company's own banking details — Finance only, enforced server-side too.
-    label: "منابع پرداخت",
-    roles: [Role.FINANCE],
-    icon: <IconBuildingBank className="size-5" />
   },
   // --- مساعده مالی (advances) ------------------------------------------------
   // Personal: submit and track my own requests. Decisions are made from the
@@ -259,31 +245,31 @@ export const RouteItems = {
   cashbookTransactions: {
     href: "/admin/cashbook/transactions",
     label: "تراکنش‌ها",
-    roles: [Role.FINANCE, Role.ADMIN],
+    roles: [Role.FINANCE, Role.FINANCE_MANAGER, Role.ADMIN],
     icon: <IconArrowsExchange className="size-5" />
   },
   cashbookAccounts: {
     href: "/admin/cashbook/accounts",
     label: "حساب‌ها",
-    roles: [Role.FINANCE, Role.ADMIN],
+    roles: [Role.FINANCE, Role.FINANCE_MANAGER, Role.ADMIN],
     icon: <IconBuildingBank className="size-5" />
   },
   cashbookCounterparties: {
     href: "/admin/cashbook/counterparties",
     label: "طرف‌حساب‌ها",
-    roles: [Role.FINANCE, Role.ADMIN],
+    roles: [Role.FINANCE, Role.FINANCE_MANAGER, Role.ADMIN],
     icon: <IconUsers className="size-5" />
   },
   cashbookSettings: {
     href: "/admin/cashbook/settings",
-    label: "سرفصل‌ها و برچسب‌ها",
-    roles: [Role.FINANCE, Role.ADMIN],
-    icon: <IconCategory2 className="size-5" />
+    label: "تنظیمات",
+    roles: [Role.FINANCE, Role.FINANCE_MANAGER, Role.ADMIN],
+    icon: <IconSettings className="size-5" />
   },
   cashbookTasmino: {
     href: "/admin/cashbook/tasmino",
     label: "ورود از تسمینو",
-    roles: [Role.FINANCE, Role.ADMIN],
+    roles: [Role.FINANCE, Role.FINANCE_MANAGER, Role.ADMIN],
     icon: <IconFileImport className="size-5" />
   },
 
@@ -337,19 +323,18 @@ export const routeGroups: RouteGroup[] = [
     description: "درخواست‌های پرداخت من و کارهای در انتظار تأیید",
     icon: <IconReceipt className="size-5" />,
     routes: [
-      RouteItems.financeMyRequests,
-      RouteItems.financeApprovals,
     ]
   },
   {
     id: "advance-request",
     workspace: "personal",
     label: "مالی",
-    description: "درخواست مساعده و تأییدهای در انتظار من",
+    description: "مساعده، درخواست پرداخت و فیش حقوقی",
     icon: <IconWallet className="size-5" />,
     routes: [
       RouteItems.advanceRequest,
       RouteItems.myPayslips,
+      RouteItems.myPaymentRequests,
     ]
   },
   {
@@ -372,12 +357,9 @@ export const routeGroups: RouteGroup[] = [
     id: "finance-management",
     workspace: "management",
     label: "مدیریت مالی",
-    description: "درخواست‌های پرداخت، حقوق و دستمزد و مساعده",
+    description: "حقوق و دستمزد، تسویه حساب و مساعده",
     icon: <IconCashBanknote className="size-5" />,
     routes: [
-      RouteItems.financeQueue,
-      RouteItems.financeRecurring,
-      RouteItems.financeSources,
       RouteItems.payroll,
       RouteItems.payrollSettings,
       RouteItems.salaryHistory,
@@ -389,14 +371,16 @@ export const routeGroups: RouteGroup[] = [
     id: "cashbook-management",
     workspace: "management",
     label: "حسابداری نقدی",
-    description: "تراکنش‌ها، حساب‌ها و گزارش جریان نقدی",
+    description: "تراکنش‌ها، حساب‌ها و پرداختنی‌ها",
     icon: <IconBook2 className="size-5" />,
     routes: [
       RouteItems.cashbookTransactions,
       RouteItems.cashbookAccounts,
+      RouteItems.cashbookTasmino,
+      RouteItems.financeQueue,
+      RouteItems.financeRecurring,
       RouteItems.cashbookCounterparties,
       RouteItems.cashbookSettings,
-      RouteItems.cashbookTasmino,
     ]
   },
   {

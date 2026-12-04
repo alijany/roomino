@@ -1,9 +1,9 @@
 'use client';
 
 import { Thumb } from '@/app/admin/cashbook/cashbook.component.attachments';
-import { StatusBadge } from '@/app/dashboard/finance/finance.component.status-badge';
-import { Currency, PaymentRequest, PaymentRequestStatus } from '@/app/dashboard/finance/finance.types';
-import { formatJalali, formatRequestAmount } from '@/app/dashboard/finance/finance.util';
+import { StatusBadge } from '@/app/admin/finance/finance.component.status-badge';
+import { Currency, PaymentRequest, PaymentRequestStatus } from '@/app/admin/finance/finance.types';
+import { formatJalali, formatRequestAmount } from '@/app/admin/finance/finance.util';
 import { formatMoney } from '@/libs/format/format.util';
 import { Button } from '@/ui/atoms';
 import { PersonLabel, Table, TableColumn } from '@/ui/molecules';
@@ -12,15 +12,14 @@ import { IconFileText } from '@tabler/icons-react';
 /** What was typed about it; a title made up for a bare picture does not count. */
 const describe = (row: PaymentRequest) => (row.title === 'درخواست پرداخت' && !row.description ? null : row.title);
 
-export const canBePaid = (row: PaymentRequest) =>
-  row.status === PaymentRequestStatus.APPROVED || row.status === PaymentRequestStatus.SCHEDULED;
+export const canBePaid = (row: PaymentRequest) => row.status === PaymentRequestStatus.APPROVED;
 
 /** The day the money last moved, for a request that is fully paid. */
 export const paidOn = (row: PaymentRequest) =>
   row.status === PaymentRequestStatus.PAID ? row.transactions?.at(-1)?.date ?? row.paidAt : undefined;
 
-/** Short-form payables can be changed or removed until money moves on them. */
-export const canChange = (row: PaymentRequest) => row.payeeName === '—' && canBePaid(row) && !row.transactions?.length;
+/** A payable can be changed or removed until money moves on it. */
+export const canChange = (row: PaymentRequest) => canBePaid(row) && !row.transactions.length;
 
 /** The first file, in a slot every row keeps so the texts line up. */
 function FileSlot({ file }: { file?: NonNullable<PaymentRequest['files']>[number] }) {
@@ -75,7 +74,8 @@ export function PayableTable({
 }: {
   requests: PaymentRequest[];
   showStatus: boolean;
-  onPay: (request: PaymentRequest) => void;
+  /** Absent on one's own list: no paying, and no «who asked» column. */
+  onPay?: (request: PaymentRequest) => void;
   onView: (request: PaymentRequest) => void;
 }) {
   const columns: TableColumn<PaymentRequest>[] = [
@@ -95,7 +95,7 @@ export function PayableTable({
               <span className="whitespace-nowrap font-semibold tabular-nums text-slate-800">
                 {/* The header carries the unit; a foreign amount keeps its own. */}
                 {row.currency === Currency.IRR
-                  ? formatMoney(row.amountRial ?? row.amountMinor, { withUnit: false })
+                  ? formatMoney(row.amountMinor, { withUnit: false })
                   : formatRequestAmount(row)}
               </span>
             ) : (
@@ -129,6 +129,13 @@ export function PayableTable({
     },
   ];
 
+  if (!onPay) {
+    columns.splice(
+      columns.findIndex((c) => c.key === 'requester'),
+      1
+    );
+  }
+
   // Nothing ready to pay needs its status told.
   if (showStatus) {
     columns.push({
@@ -144,7 +151,7 @@ export function PayableTable({
     headerClassName: 'text-left',
     render: (row) => (
       <div className="flex justify-end gap-1.5">
-        {canBePaid(row) && (
+        {onPay && canBePaid(row) && (
           <Button
             size="sm"
             className="min-w-28"

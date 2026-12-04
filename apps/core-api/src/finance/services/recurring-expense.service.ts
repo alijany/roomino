@@ -1,28 +1,25 @@
 import { EntityRepository, FilterQuery, QueryOrder } from '@mikro-orm/core';
 import { InjectRepository } from '@mikro-orm/nestjs';
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { BaseRepositoryService } from '../../libs/orm/orm.repository.service.base';
-import { CashCategoryEntity } from '../../cashbook/entities/cash-category.entity';
-import { CashCounterpartyEntity } from '../../cashbook/entities/cash-counterparty.entity';
-import { CashKind } from '../../cashbook/cashbook.constants';
 import { UserEntity } from '../../user/user.entity';
 import {
   CreateRecurringExpenseDto,
   ListRecurringDto,
   UpdateRecurringExpenseDto,
-} from '../dtos/vendor.dto';
-import { PayeeAccountEntity } from '../entities/payee-account.entity';
-import { PaymentSourceEntity } from '../entities/payment-source.entity';
+} from '../dtos/recurring-expense.dto';
 import { RecurringExpenseEntity } from '../entities/recurring-expense.entity';
 import { BillingCalendar } from '../finance.constants';
-import {
-  advanceDueDate,
-  daysUntil,
-  dueReminderWindow,
-} from '../utils/recurrence.util';
-import { readBigint } from '../utils/money.util';
+import { daysUntil, isDue } from '../utils/recurrence.util';
 import { FinanceNotificationService } from './finance-notification.service';
 import { PaymentRequestService } from './payment-request.service';
+
+const POPULATE = ['owner'] as never;
 
 @Injectable()
 export class RecurringExpenseService extends BaseRepositoryService<RecurringExpenseEntity> {
@@ -42,51 +39,38 @@ export class RecurringExpenseService extends BaseRepositoryService<RecurringExpe
   async listPaginated(query: ListRecurringDto) {
     const page = query.page ?? 0;
     const limit = query.limit ?? 20;
+    const state = query.state ?? 'active';
+    const filters: Record<string, unknown>[] = [];
 
-    const filters: FilterQuery<RecurringExpenseEntity>[] = [];
-
-    if (query.activeOnly) {
-      filters.push({ active: true } as FilterQuery<RecurringExpenseEntity>);
-    }
-
-    if (query.vendorId) {
-      filters.push({
-        vendor: query.vendorId,
-      } as FilterQuery<RecurringExpenseEntity>);
-    }
-
+    if (state !== 'all') filters.push({ active: state === 'active' });
+    if (query.cycle) filters.push({ cycle: query.cycle });
+    if (query.ownerId) filters.push({ owner: query.ownerId });
     if (query.text) {
-      filters.push({
-        title: { $ilike: `%${query.text}%` },
-      } as FilterQuery<RecurringExpenseEntity>);
+      const like = { $ilike: `%${query.text}%` };
+      filters.push({ $or: [{ title: like }, { description: like }] });
     }
-
-    if (query.dueWithinDays) {
-      const horizon = new Date();
-      horizon.setDate(horizon.getDate() + query.dueWithinDays);
+    if (query.dueFrom || query.dueTo) {
       filters.push({
-        nextDueDate: { $lte: horizon },
-        active: true,
-      } as FilterQuery<RecurringExpenseEntity>);
+        nextDueDate: {
+          ...(query.dueFrom ? { $gte: new Date(query.dueFrom) } : {}),
+          ...(query.dueTo ? { $lte: new Date(query.dueTo) } : {}),
+        },
+      });
+    }
+    // Being due or queued is worked out, not stored: pick the ids first.
+    if (query.payment) {
+      filters.push({ id: { $in: await this.idsByPayment(query.payment) } });
     }
 
     const [items, total] = await this.findAll(
-      filters.length > 0
-        ? ({ $and: filters } as FilterQuery<RecurringExpenseEntity>)
-        : {},
+      (filters.length
+        ? { $and: filters }
+        : {}) as FilterQuery<RecurringExpenseEntity>,
       {
         orderBy: { nextDueDate: QueryOrder.ASC },
         limit,
         offset: page * limit,
-        populate: [
-          'vendor',
-          'category',
-          'counterparty',
-          'cashCategory',
-          'owner',
-          'payeeAccount',
-          'defaultPaymentSource',
-        ] as never,
+        populate: POPULATE,
       },
     );
 
@@ -96,19 +80,37 @@ export class RecurringExpenseService extends BaseRepositoryService<RecurringExpe
     };
   }
 
+  private async idsByPayment(payment: string, now: Date = new Date()) {
+    const [schedules] = await this.findAll({});
+    const pending = await this.pendingRequests(schedules.map((s) => s.id));
+
+    return schedules
+      .filter((schedule) =>
+        payment === 'queued'
+          ? pending.has(schedule.id)
+          : isDue(schedule, now) ||
+            (schedule.active && pending.has(schedule.id)),
+      )
+      .map((schedule) => schedule.id);
+  }
+
+  /** Whoever owns a schedule, for the «مسئول» filter. */
+  async owners(text?: string) {
+    const [schedules] = await this.findAll(
+      (text
+        ? { owner: { name: { $ilike: `%${text}%` } } }
+        : {}) as FilterQuery<RecurringExpenseEntity>,
+      { populate: POPULATE },
+    );
+    const people = new Map(schedules.map((s) => [s.owner.id, s.owner]));
+    return [...people.values()];
+  }
+
   async getOrFail(id: number): Promise<RecurringExpenseEntity> {
     const schedule = await this.findOne(
       { id },
       {
-        populate: [
-          'vendor',
-          'category',
-          'counterparty',
-          'cashCategory',
-          'owner',
-          'payeeAccount',
-          'defaultPaymentSource',
-        ] as never,
+        populate: POPULATE,
       },
     );
 
@@ -119,51 +121,11 @@ export class RecurringExpenseService extends BaseRepositoryService<RecurringExpe
     return schedule;
   }
 
-  /** What the form offers: the cash ledger's counterparties and spending سرفصل‌ها. */
-  async formOptions() {
-    const [counterparties, categories] = await Promise.all([
-      this.em.find(
-        CashCounterpartyEntity,
-        { active: true },
-        { orderBy: { name: 'ASC' } },
-      ),
-      this.em.find(
-        CashCategoryEntity,
-        { active: true, direction: CashKind.OUT },
-        { orderBy: { sortOrder: 'ASC' } },
-      ),
-    ]);
-
-    return {
-      counterparties: counterparties.map(({ id, name }) => ({ id, name })),
-      categories: categories.map((c) => ({
-        id: c.id,
-        code: c.code,
-        name: c.name,
-        groupName: c.groupName,
-      })),
-    };
-  }
-
   // --- writes ---------------------------------------------------------------
 
   async createSchedule(dto: CreateRecurringExpenseDto, callerId: number) {
     return this.create({
       title: dto.title,
-      counterparty: this.em.getReference(
-        CashCounterpartyEntity,
-        dto.counterpartyId,
-      ),
-      cashCategory: this.em.getReference(
-        CashCategoryEntity,
-        dto.cashCategoryId,
-      ),
-      payeeAccount: dto.payeeAccountId
-        ? this.em.getReference(PayeeAccountEntity, dto.payeeAccountId)
-        : undefined,
-      defaultPaymentSource: dto.defaultPaymentSourceId
-        ? this.em.getReference(PaymentSourceEntity, dto.defaultPaymentSourceId)
-        : undefined,
       amountMinor: dto.amountMinor,
       currency: dto.currency,
       cycle: dto.cycle,
@@ -173,10 +135,10 @@ export class RecurringExpenseService extends BaseRepositoryService<RecurringExpe
       nextDueDate: new Date(dto.nextDueDate),
       endDate: dto.endDate ? new Date(dto.endDate) : undefined,
       reminderDays: dto.reminderDays ?? [30, 14, 7, 1],
-      leadDays: dto.leadDays ?? 7,
+      leadDays: dto.leadDays ?? 4,
       // Whoever registers it usually owns it; an admin can reassign later.
       owner: this.em.getReference(UserEntity, dto.ownerId ?? callerId),
-      notes: dto.notes,
+      description: dto.description,
       active: dto.active ?? true,
     });
   }
@@ -184,57 +146,12 @@ export class RecurringExpenseService extends BaseRepositoryService<RecurringExpe
   async updateSchedule(id: number, dto: UpdateRecurringExpenseDto) {
     await this.getOrFail(id);
 
-    const {
-      counterpartyId,
-      cashCategoryId,
-      payeeAccountId,
-      defaultPaymentSourceId,
-      ownerId,
-      startDate,
-      nextDueDate,
-      endDate,
-      ...rest
-    } = dto;
+    const { ownerId, startDate, nextDueDate, endDate, ...rest } = dto;
 
     return this.updateOne(
       { id },
       {
         ...rest,
-        ...(counterpartyId
-          ? {
-              counterparty: this.em.getReference(
-                CashCounterpartyEntity,
-                counterpartyId,
-              ),
-              vendor: null,
-            }
-          : {}),
-        ...(cashCategoryId
-          ? {
-              cashCategory: this.em.getReference(
-                CashCategoryEntity,
-                cashCategoryId,
-              ),
-              category: null,
-            }
-          : {}),
-        ...(payeeAccountId !== undefined
-          ? {
-              payeeAccount: payeeAccountId
-                ? this.em.getReference(PayeeAccountEntity, payeeAccountId)
-                : null,
-            }
-          : {}),
-        ...(defaultPaymentSourceId !== undefined
-          ? {
-              defaultPaymentSource: defaultPaymentSourceId
-                ? this.em.getReference(
-                    PaymentSourceEntity,
-                    defaultPaymentSourceId,
-                  )
-                : null,
-            }
-          : {}),
         ...(ownerId
           ? { owner: this.em.getReference(UserEntity, ownerId) }
           : {}),
@@ -270,129 +187,104 @@ export class RecurringExpenseService extends BaseRepositoryService<RecurringExpe
   }
 
   /**
-   * Creates the current cycle's request and rolls the schedule forward.
-   * Used by the demo seed; production schedules use the daily materialiser.
+   * The request to pay, raised when someone presses «پرداخت» — never on its
+   * own. While one is still unpaid that one is opened, unless what it pays for
+   * was changed before any money moved. The schedule does not move here; it
+   * moves when the cycle's request is paid in full.
    */
-  async generateNow(id: number) {
+  async createRequestNow(
+    id: number,
+    coversCycle?: boolean,
+  ): Promise<{ id: number }> {
     const schedule = await this.getOrFail(id);
-    const dueDate = schedule.nextDueDate;
+    const pending = (await this.requests.pendingBySchedule([id])).get(id);
+    const keep =
+      pending &&
+      (pending.partlyPaid ||
+        coversCycle === undefined ||
+        coversCycle === pending.coversCycle);
 
-    const request = await this.requests.createFromSchedule(schedule, dueDate);
-    await this.rollForward(schedule);
+    if (keep) return { id: pending.id };
 
-    return request;
+    if (!schedule.active) {
+      throw new ConflictException('این هزینه دوره‌ای غیرفعال است');
+    }
+
+    const covers = coversCycle ?? true;
+    // A payment of its own is dated today, so the coming cycle stays unpaid.
+    const request = await this.requests.createFromSchedule(
+      schedule,
+      covers ? schedule.nextDueDate : new Date(),
+      covers,
+    );
+    // The one it replaces goes off the queue.
+    if (pending) await this.requests.removeRequest(pending.id);
+
+    return { id: request.id };
   }
 
-  private async rollForward(schedule: RecurringExpenseEntity): Promise<void> {
-    const next = advanceDueDate(
-      schedule.nextDueDate,
-      schedule.cycle,
-      schedule.calendar,
-      schedule.cycleDays,
-    );
+  // --- due --------------------------------------------------------------
 
-    const ended = schedule.endDate && next > schedule.endDate;
-
-    await this.updateOne(
-      { id: schedule.id },
-      {
-        nextDueDate: next,
-        lastReminderDaysSent: null,
-        // A schedule past its end date stops on its own rather than needing
-        // someone to remember to turn it off.
-        ...(ended ? { active: false } : {}),
-      },
-    );
-  }
-
-  // --- the daily job --------------------------------------------------------
-
-  /**
-   * One pass over every active schedule: warn the owner when a reminder window
-   * opens, and create the payment request once the lead time is reached.
-   *
-   * Safe to run more than once a day — reminders are gated on
-   * `lastReminderDaysSent` and request creation on the unique
-   * (recurringSource, dueDate) pair.
-   */
-  async runDailyCycle(now: Date = new Date()): Promise<{
-    reminded: number;
-    generated: number;
-  }> {
+  private async activeSchedules() {
     const [schedules] = await this.findAll(
       { active: true } as FilterQuery<RecurringExpenseEntity>,
-      {
-        populate: [
-          'vendor',
-          'category',
-          'counterparty',
-          'cashCategory',
-          'owner',
-          'payeeAccount',
-        ] as never,
-      },
+      { populate: POPULATE },
     );
+    return schedules;
+  }
 
+  async history(id: number) {
+    await this.getOrFail(id);
+    return this.requests.historyOf(id);
+  }
+
+  /** Unpaid requests, by recurring expense. */
+  pendingRequests(scheduleIds: number[]) {
+    return this.requests.pendingBySchedule(scheduleIds);
+  }
+
+  /** Waiting to be paid: a request in the queue, within lead time, or past due. */
+  async dueCount(now: Date = new Date()): Promise<number> {
+    return (await this.idsByPayment('due', now)).length;
+  }
+
+  /**
+   * The daily job: for each cycle one notice `leadDays` before it is due and
+   * one on the last day (or the first run after it). `lastReminderDaysSent` is
+   * empty before either, the days left after the first and 0 after the second.
+   */
+  async runDailyCycle(now: Date = new Date()): Promise<{ reminded: number }> {
     let reminded = 0;
-    let generated = 0;
 
-    for (const schedule of schedules) {
+    for (const schedule of await this.activeSchedules()) {
+      const days = daysUntil(schedule.nextDueDate, now);
+      const sent = schedule.lastReminderDaysSent;
+      if (sent === 0 || (days > 0 && (sent != null || !isDue(schedule, now)))) {
+        continue;
+      }
+
       try {
-        if (await this.sendDueReminder(schedule, now)) {
-          reminded += 1;
+        if (days > 0) {
+          // Not marked when no group heard it, so it is tried again tomorrow.
+          if (!(await this.notifications.notifyRecurringSoon(schedule))) {
+            continue;
+          }
+        } else {
+          await this.notifications.notifyRecurringDue(schedule);
         }
-
-        if (daysUntil(schedule.nextDueDate, now) <= schedule.leadDays) {
-          await this.requests.createFromSchedule(
-            schedule,
-            schedule.nextDueDate,
-          );
-          await this.rollForward(schedule);
-          generated += 1;
-        }
+        await this.updateOne(
+          { id: schedule.id },
+          { lastReminderDaysSent: Math.max(0, days) },
+        );
+        reminded += 1;
       } catch (error) {
         // One broken schedule must not stop the rest of the run.
         this.logger.error(
-          `پردازش هزینه دوره‌ای ${schedule.id} ناموفق بود: ${error?.message}`,
+          `یادآوری هزینه دوره‌ای ${schedule.id} ناموفق بود: ${error?.message}`,
         );
       }
     }
 
-    return { reminded, generated };
-  }
-
-  private async sendDueReminder(
-    schedule: RecurringExpenseEntity,
-    now: Date,
-  ): Promise<boolean> {
-    const window = dueReminderWindow(
-      schedule.nextDueDate,
-      schedule.reminderDays,
-      schedule.lastReminderDaysSent ?? undefined,
-      now,
-    );
-
-    if (window === null) {
-      return false;
-    }
-
-    await this.notifications.notifyRenewalDue(
-      schedule.owner.id,
-      {
-        id: schedule.id,
-        title: schedule.title,
-        vendorName:
-          schedule.counterparty?.name ??
-          schedule.vendor?.name ??
-          schedule.title,
-        amountMinor: readBigint(schedule.amountMinor),
-        currency: schedule.currency,
-      },
-      window,
-    );
-
-    await this.updateOne({ id: schedule.id }, { lastReminderDaysSent: window });
-
-    return true;
+    return { reminded };
   }
 }

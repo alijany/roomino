@@ -30,8 +30,7 @@ export default function CashbookCounterpartiesPage() {
           !term ||
           norm(c.name).includes(term) ||
           (c.phone ?? '').includes(term) ||
-          (c.sheba ?? '').includes(term.toUpperCase()) ||
-          (c.cardNumber ?? '').includes(term) ||
+          (c.accountNumber ?? '').toUpperCase().includes(term.toUpperCase()) ||
           (c.nationalId ?? '').includes(term),
       )
       .sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name, 'fa'));
@@ -58,7 +57,7 @@ export default function CashbookCounterpartiesPage() {
               <div className="min-w-52 flex-1 sm:max-w-sm">
                 <Input
                   icon={<IconSearch className="size-4 text-slate-400" />}
-                  placeholder="جستجو در نام، تلفن، شبا و کارت"
+                  placeholder="جستجو در نام، تلفن و شماره حساب"
                   value={text}
                   onChange={(e) => setText(e.target.value)}
                 />
@@ -105,9 +104,9 @@ export default function CashbookCounterpartiesPage() {
                     },
                     {
                       key: 'account',
-                      header: 'شبا / کارت',
+                      header: 'شماره حساب',
                       render: (c) => {
-                        const value = c.sheba || c.cardNumber;
+                        const value = c.accountNumber;
                         return value ? (
                           <span dir="ltr" className="tabular-nums">
                             {value}

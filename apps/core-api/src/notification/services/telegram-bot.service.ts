@@ -21,7 +21,10 @@ const LINK_TTL_MINUTES = 15;
 
 interface TelegramUpdate {
   update_id: number;
-  message?: { text?: string; chat: { id: number; type: string } };
+  message?: {
+    text?: string;
+    chat: { id: number; type: string; title?: string };
+  };
   callback_query?: {
     id: string;
     data?: string;
@@ -49,6 +52,12 @@ export type TelegramCallbackHandler = (
   data: string,
 ) => Promise<TelegramCallbackResult>;
 
+/** A group added through a module's link: answers with what to say in it. */
+export type TelegramGroupHandler = (group: {
+  chatId: number;
+  title: string;
+}) => Promise<string>;
+
 /**
  * The Telegram bot: users press «اتصال تلگرام» in the panel, open the link it
  * gives and press Start; the bot then stores their chat id on the user.
@@ -67,6 +76,7 @@ export class TelegramBotService
     string,
     TelegramCallbackHandler
   >();
+  private readonly groupHandlers = new Map<string, TelegramGroupHandler>();
   /** Token, username and URLs as saved on the site-settings page (env as fallback). */
   private cfg: TelegramConfig = { apiBase: 'https://api.telegram.org' };
 
@@ -118,7 +128,9 @@ export class TelegramBotService
   }
 
   private readLinkCode(code: string): number | null {
-    const [id, expires, sig] = code.split('_');
+    // The signature is base64url, so it may hold «_» itself.
+    const [id, expires, ...rest] = code.split('_');
+    const sig = rest.join('_');
     if (!id || !expires || !sig) return null;
     const expected = this.sign(`${id}_${expires}`);
     const a = Buffer.from(sig);
@@ -143,6 +155,50 @@ export class TelegramBotService
       chatId: null,
     } as never);
     return { connected: false };
+  }
+
+  // ── groups ─────────────────────────────────────────────────────────────
+
+  /** Opens Telegram to pick a group; the bot joins it and gets this code. */
+  createGroupLinkUrl(prefix: string): string {
+    const expires = Math.floor(Date.now() / 60000) + LINK_TTL_MINUTES;
+    const body = `${prefix}_${expires.toString(36)}`;
+    return `https://t.me/${this.username}?startgroup=${body}_${this.sign(
+      body,
+    )}`;
+  }
+
+  /** A module claims the groups added through links made with `prefix`. */
+  registerGroupHandler(prefix: string, handler: TelegramGroupHandler) {
+    this.groupHandlers.set(prefix, handler);
+  }
+
+  private async handleGroupMessage(
+    message: NonNullable<TelegramUpdate['message']>,
+  ) {
+    const [command, payload] = (message.text ?? '').trim().split(/\s+/);
+    if (command.split('@')[0] !== '/start' || !payload) return;
+    const [prefix, expires, ...rest] = payload.split('_');
+    const handler = this.groupHandlers.get(prefix);
+    if (!handler || !expires) return;
+
+    const expected = Buffer.from(this.sign(`${prefix}_${expires}`));
+    const given = Buffer.from(rest.join('_'));
+    const valid =
+      given.length === expected.length &&
+      timingSafeEqual(given, expected) &&
+      parseInt(expires, 36) >= Math.floor(Date.now() / 60000);
+    const chatId = message.chat.id;
+    if (!valid) {
+      return this.send(
+        chatId,
+        'این لینک نامعتبر یا منقضی است. از پنل دوباره «اتصال گروه» را بزنید.',
+      );
+    }
+    const reply = await RequestContext.create(this.em, () =>
+      handler({ chatId, title: message.chat.title ?? 'گروه' }),
+    );
+    await this.send(chatId, reply);
   }
 
   // ── receiving updates ──────────────────────────────────────────────────
@@ -266,7 +322,17 @@ export class TelegramBotService
       return;
     }
     const message = update.message;
-    if (!message?.text || message.chat.type !== 'private') return;
+    if (!message?.text) return;
+    if (message.chat.type !== 'private') {
+      try {
+        await this.handleGroupMessage(message);
+      } catch (error) {
+        this.logger.error(
+          `Telegram update failed: ${(error as Error).message}`,
+        );
+      }
+      return;
+    }
     const chatId = message.chat.id;
     const [command, payload] = message.text.trim().split(/\s+/);
 
@@ -326,8 +392,41 @@ export class TelegramBotService
 
   // ── sending ────────────────────────────────────────────────────────────
 
-  async send(chatId: number, text: string) {
-    await this.call('sendMessage', { chat_id: chatId, text });
+  async send(
+    chatId: number,
+    text: string,
+    button?: { text: string; url: string },
+  ) {
+    await this.call('sendMessage', {
+      chat_id: chatId,
+      text,
+      ...(button && { reply_markup: { inline_keyboard: [[button]] } }),
+    });
+  }
+
+  /** A picture shows in the chat; any other file arrives as a document. */
+  async sendFile(
+    chatId: number,
+    file: { buffer: Buffer; filename: string; mimeType: string },
+    caption?: string,
+    button?: { text: string; url: string },
+  ) {
+    const photo = file.mimeType.startsWith('image/');
+    const form = new FormData();
+    form.append('chat_id', String(chatId));
+    form.append(
+      photo ? 'photo' : 'document',
+      new Blob([new Uint8Array(file.buffer)], { type: file.mimeType }),
+      file.filename,
+    );
+    if (caption) form.append('caption', caption);
+    if (button) {
+      form.append(
+        'reply_markup',
+        JSON.stringify({ inline_keyboard: [[button]] }),
+      );
+    }
+    await this.call(photo ? 'sendPhoto' : 'sendDocument', form);
   }
 
   private async call(method: string, body: object) {

@@ -6,8 +6,6 @@ import {
   Property,
   types,
 } from '@mikro-orm/core';
-import { CashCategoryEntity } from '../../cashbook/entities/cash-category.entity';
-import { CashCounterpartyEntity } from '../../cashbook/entities/cash-counterparty.entity';
 import { BaseEntity } from '../../libs/orm/orm.entity.base';
 import { UserEntity } from '../../user/user.entity';
 import {
@@ -15,44 +13,19 @@ import {
   Currency,
   RecurrenceCycle,
 } from '../finance.constants';
-import { ExpenseCategoryEntity } from './expense-category.entity';
-import { PayeeAccountEntity } from './payee-account.entity';
-import { PaymentSourceEntity } from './payment-source.entity';
-import { VendorEntity } from './vendor.entity';
 
 /**
  * A هزینه دوره‌ای — a subscription, bill or contract that comes round again:
  * Figma, the office internet, the rent.
  *
  * This is a *schedule*, not a payment. On each cycle it materialises a real
- * PaymentRequestEntity, which then follows the ordinary approval and payment
- * path. Nothing is ever paid straight off a recurring row.
+ * payable. Nothing is ever paid straight off a recurring row.
  */
 @Entity()
 @Index({ properties: ['nextDueDate', 'active'] })
 export class RecurringExpenseEntity extends BaseEntity {
   @Property()
   title: string;
-
-  /** طرف‌حساب and سرفصل are the cash ledger's. */
-  @ManyToOne(() => CashCounterpartyEntity, { nullable: true })
-  counterparty?: CashCounterpartyEntity;
-
-  @ManyToOne(() => CashCategoryEntity, { nullable: true })
-  cashCategory?: CashCategoryEntity;
-
-  /** Only set on schedules made before the cash ledger's lists were used. */
-  @ManyToOne(() => VendorEntity, { nullable: true })
-  vendor?: VendorEntity;
-
-  @ManyToOne(() => ExpenseCategoryEntity, { nullable: true })
-  category?: ExpenseCategoryEntity;
-
-  @ManyToOne(() => PayeeAccountEntity, { nullable: true })
-  payeeAccount?: PayeeAccountEntity;
-
-  @ManyToOne(() => PaymentSourceEntity, { nullable: true })
-  defaultPaymentSource?: PaymentSourceEntity;
 
   /** Integer, minor unit of `currency` — same convention as everywhere else. */
   @Property({ type: types.bigint })
@@ -96,9 +69,9 @@ export class RecurringExpenseEntity extends BaseEntity {
   @Property({ type: 'json' })
   reminderDays: number[] = [30, 14, 7, 1];
 
-  /** How many days before the due date the payment request is created. */
-  @Property({ default: 7 })
-  leadDays: number = 7;
+  /** How many days before the due date it counts as waiting to be paid. */
+  @Property({ default: 4 })
+  leadDays: number = 4;
 
   /**
    * The internal owner — who decides whether to renew. Reminders go to them,
@@ -108,8 +81,8 @@ export class RecurringExpenseEntity extends BaseEntity {
   @ManyToOne(() => UserEntity)
   owner: UserEntity;
 
-  @Property({ nullable: true })
-  notes?: string;
+  @Property({ nullable: true, columnType: 'text' })
+  description?: string;
 
   @Property({ default: true })
   active: boolean = true;

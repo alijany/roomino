@@ -9,6 +9,7 @@ import React, { Fragment } from "react";
 import { MenuItems } from "./dashboard.component.menu-items";
 import { TodayDate } from "./dashboard.component.date";
 import { NotificationDropdown } from "./dashboard.component.notification-dropdown";
+import { UserMenu } from "./dashboard.component.user-menu";
 
 
 
@@ -28,12 +29,13 @@ export const Navbar = () => {
                 <span className="text-base font-bold text-slate-900">{brand.name}</span>
             </Link>
 
-            {/* Desktop: the date sits at the start (right in RTL), the bell at the end. */}
+            {/* Desktop: the date sits at the start (right in RTL), the bell and user menu at the end. */}
             <TodayDate className="hidden lg:block" />
 
             <div className="flex items-center gap-2 lg:mr-auto">
                 <TodayDate className="text-xs lg:hidden" />
                 <NotificationDropdown />
+                <UserMenu />
             </div>
 
 
