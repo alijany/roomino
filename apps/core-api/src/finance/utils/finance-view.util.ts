@@ -24,6 +24,7 @@ export function toRequestView(request: PaymentRequestEntity) {
     amountMinor: readBigint(request.amountMinor),
     currency: request.currency,
     accountName: request.accountName,
+    link: request.link,
     accountNumber: request.accountNumber,
     official: request.official,
     status: request.status,

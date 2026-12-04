@@ -43,6 +43,10 @@ export class PaymentRequestEntity extends BaseEntity {
   @Enum({ items: () => Currency, default: Currency.IRR })
   currency: Currency & Opt = Currency.IRR;
 
+  /** A page that says what is to be paid and takes the payment. */
+  @Property({ nullable: true, columnType: 'text' })
+  link?: string;
+
   @Property({ nullable: true })
   accountName?: string;
 

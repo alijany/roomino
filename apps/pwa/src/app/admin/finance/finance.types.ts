@@ -43,6 +43,7 @@ export interface PaymentRequest {
   id: number;
   title: string;
   description?: string;
+  link?: string;
   amountMinor: number;
   currency: Currency;
   accountName?: string;
@@ -77,6 +78,7 @@ export interface PaymentRequestDto {
   description?: string;
   amountMinor?: number;
   currency?: Currency;
+  link?: string;
   accountName?: string;
   accountNumber?: string;
   official?: boolean;

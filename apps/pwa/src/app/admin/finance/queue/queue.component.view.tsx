@@ -12,6 +12,7 @@ import {
   IconCheck,
   IconChevronDown,
   IconCreditCard,
+  IconExternalLink,
   IconFileTypePdf,
   IconHash,
   IconId,
@@ -97,6 +98,14 @@ function RecurringPanel({ recurring }: { recurring: NonNullable<PaymentRequest['
   );
 }
 
+function linkHost(link: string) {
+  try {
+    return new URL(link).hostname;
+  } catch {
+    return link;
+  }
+}
+
 /** What a payable says: its files first, then the note and the figures. */
 export function PayableDetails({
   request,
@@ -158,6 +167,22 @@ export function PayableDetails({
           </div>
         )}
       </div>
+
+      {request.link && (
+        <a
+          href={request.link}
+          target="_blank"
+          rel="noreferrer"
+          className="flex items-center gap-3 rounded-2xl border border-brand-200 bg-brand-50 px-4 py-3 text-sm text-brand-700"
+        >
+          <IconExternalLink className="size-5 shrink-0" />
+          <span className="font-semibold">باز کردن لینک پرداخت</span>
+          {/* Where it really goes, so a look-alike address stands out. */}
+          <bdi dir="ltr" className="mr-auto min-w-0 truncate text-slate-500">
+            {linkHost(request.link)}
+          </bdi>
+        </a>
+      )}
 
       {request.recurring && <RecurringPanel recurring={request.recurring} />}
 

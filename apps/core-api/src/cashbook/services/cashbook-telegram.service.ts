@@ -23,6 +23,7 @@ interface NewRequest {
   title: string;
   amountRial: number;
   requester?: string;
+  link?: string;
 }
 
 export interface AnnouncedFile {
@@ -192,6 +193,14 @@ export class CashbookTelegramService implements OnModuleInit {
         request.title,
         `مبلغ: ${amount}`,
         `ثبت‌کننده: ${request.requester || '—'}`,
+        // A very long one would not fit a picture's caption.
+        ...(request.link
+          ? [
+              request.link.length <= 600
+                ? `لینک پرداخت: ${request.link}`
+                : 'لینک پرداخت در پنل است',
+            ]
+          : []),
       ].join('\n');
       const button = this.panelButton(
         `/admin/finance/queue?request=${request.id}`,

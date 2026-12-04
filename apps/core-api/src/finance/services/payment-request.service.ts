@@ -19,6 +19,7 @@ import { PaymentRequestEntity } from '../entities/payment-request.entity';
 import { RecurringExpenseEntity } from '../entities/recurring-expense.entity';
 import { Currency, PaymentRequestStatus } from '../finance.constants';
 import { assertSafeAmount, readBigint } from '../utils/money.util';
+import { linkSiteName } from '../utils/page-title.util';
 import { advanceDueDate } from '../utils/recurrence.util';
 
 const POPULATE = ['requester', 'attachments', 'recurringSource'] as never;
@@ -141,18 +142,28 @@ export class PaymentRequestService extends BaseRepositoryService<PaymentRequestE
   // --- writes ---------------------------------------------------------------
 
   /** What the form says, as columns. The amount may be unknown. */
-  private fields(dto: PaymentRequestDto) {
+  private async fields(dto: PaymentRequestDto, before?: PaymentRequestEntity) {
     if (dto.amountMinor !== undefined) {
       assertSafeAmount(dto.amountMinor);
     }
 
+    // A link names itself; one left unchanged keeps the name it got.
+    const linked =
+      !dto.title?.trim() && dto.link
+        ? before?.link === dto.link
+          ? before.title
+          : (await linkSiteName(dto.link)) || new URL(dto.link).hostname
+        : undefined;
+
     return {
       title:
         dto.title?.trim() ||
+        linked ||
         dto.description?.trim().split('\n')[0].slice(0, 80) ||
         'درخواست پرداخت',
       description: dto.description?.trim() || null,
       amountMinor: dto.amountMinor ?? 0,
+      link: dto.link ?? null,
       currency: dto.currency ?? Currency.IRR,
       accountName: dto.accountName?.trim() || null,
       accountNumber: dto.accountNumber?.trim() || null,
@@ -166,7 +177,7 @@ export class PaymentRequestService extends BaseRepositoryService<PaymentRequestE
     selfService = false,
   ) {
     const request = await this.create({
-      ...this.fields(dto),
+      ...(await this.fields(dto)),
       selfService,
       requester: this.em.getReference(UserEntity, user.id),
       dueDate: new Date(),
@@ -181,6 +192,7 @@ export class PaymentRequestService extends BaseRepositoryService<PaymentRequestE
         amountRial:
           saved.currency === Currency.IRR ? readBigint(saved.amountMinor) : 0,
         requester: saved.requester.name,
+        link: saved.link,
       },
       dto.fileCount,
     );
@@ -201,8 +213,8 @@ export class PaymentRequestService extends BaseRepositoryService<PaymentRequestE
   }
 
   async updateRequest(id: number, dto: PaymentRequestDto) {
-    await this.untouchedOrFail(id);
-    await this.updateOne({ id }, this.fields(dto));
+    const before = await this.untouchedOrFail(id);
+    await this.updateOne({ id }, await this.fields(dto, before));
 
     return this.getOrFail(id);
   }

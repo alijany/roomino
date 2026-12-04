@@ -7,7 +7,7 @@ import { formatJalali, formatRequestAmount } from '@/app/admin/finance/finance.u
 import { formatMoney } from '@/libs/format/format.util';
 import { Button } from '@/ui/atoms';
 import { PersonLabel, Table, TableColumn } from '@/ui/molecules';
-import { IconFileText } from '@tabler/icons-react';
+import { IconKeyboard, IconRepeat, IconWorld } from '@tabler/icons-react';
 
 /** What was typed about it; a title made up for a bare picture does not count. */
 const describe = (row: PaymentRequest) => (row.title === 'درخواست پرداخت' && !row.description ? null : row.title);
@@ -21,12 +21,14 @@ export const paidOn = (row: PaymentRequest) =>
 /** A payable can be changed or removed until money moves on it. */
 export const canChange = (row: PaymentRequest) => canBePaid(row) && !row.transactions.length;
 
-/** The first file, in a slot every row keeps so the texts line up. */
-function FileSlot({ file }: { file?: NonNullable<PaymentRequest['files']>[number] }) {
+/** The first file, or how it was entered, in a slot every row keeps so the texts line up. */
+function FileSlot({ row }: { row: PaymentRequest }) {
+  const file = row.files?.[0];
   if (!file) {
+    const Icon = row.link ? IconWorld : row.recurring ? IconRepeat : IconKeyboard;
     return (
       <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-slate-50">
-        <IconFileText className="size-5 text-slate-300" />
+        <Icon className="size-5 text-slate-400" />
       </span>
     );
   }
@@ -52,7 +54,7 @@ function Title({ row }: { row: PaymentRequest }) {
 
   return (
     <div className="flex min-w-56 max-w-sm items-center gap-3">
-      <FileSlot file={files[0]} />
+      <FileSlot row={row} />
       <div className="min-w-0">
         <div
           className={`line-clamp-2 ${text ? 'font-medium text-slate-800' : 'text-slate-500'}`}

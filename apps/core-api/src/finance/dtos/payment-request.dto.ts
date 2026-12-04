@@ -7,15 +7,23 @@ import {
   IsISO8601,
   IsOptional,
   IsString,
+  IsUrl,
   MaxLength,
   Min,
 } from 'class-validator';
 import { Currency, PaymentRequestStatus } from '../finance.constants';
 
-/** Pictures and a note, or a title and an amount. */
+/** Pictures, a title and an amount, or just a link; with a note. */
 export class PaymentRequestDto {
   @IsOptional() @IsString() @MaxLength(200) title?: string;
   @IsOptional() @IsString() @MaxLength(2000) description?: string;
+  @IsOptional()
+  @IsUrl(
+    { protocols: ['http', 'https'], require_protocol: true },
+    { message: 'لینک پرداخت معتبر نیست' },
+  )
+  @MaxLength(2000)
+  link?: string;
   @IsOptional() @IsString() @MaxLength(200) accountName?: string;
   @IsOptional() @IsString() @MaxLength(100) accountNumber?: string;
   @IsOptional() @IsBoolean() official?: boolean;

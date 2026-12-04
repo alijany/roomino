@@ -2,20 +2,20 @@
 
 import { AttachButton, DROP_HINT, FileDropZone, Thumb } from '@/app/admin/cashbook/cashbook.component.attachments';
 import { Button, CurrencyInput, Dropdown, Input, Modal, ToggleSwitch } from '@/ui/atoms';
-import { IconX } from '@tabler/icons-react';
+import { IconKeyboard, IconReceipt, IconWorld, IconX } from '@tabler/icons-react';
 import { useState } from 'react';
 import { toast } from 'react-toastify';
-import {
-  MY_REQUESTS,
-  useCreateRequest,
-  useDeleteAttachment,
-  useUpdateRequest,
-  useUploadAttachment,
-} from './finance.api';
+import { useCreateRequest, useDeleteAttachment, useUpdateRequest, useUploadAttachment } from './finance.api';
 import { CURRENCY_LABELS } from './finance.constants';
 import { Currency, PaymentRequest } from './finance.types';
 
-type Mode = 'image' | 'fields';
+type Mode = 'image' | 'link' | 'fields';
+
+const MODES = [
+  ['link', 'آنلاین', IconWorld],
+  ['image', 'رسید', IconReceipt],
+  ['fields', 'دستی', IconKeyboard],
+] as const;
 type Unit = 'toman' | 'rial' | Exclude<Currency, Currency.IRR>;
 
 const UNITS: { label: string; value: Unit }[] = [
@@ -26,7 +26,7 @@ const UNITS: { label: string; value: Unit }[] = [
     .map((c) => ({ label: CURRENCY_LABELS[c], value: c })),
 ];
 
-/** Raising a payable: a picture of the bill, or a few fields. */
+/** Raising a payable: a picture of the bill, its online link, or a few fields. */
 export function RequestForm({
   onClose,
   onSaved,
@@ -49,15 +49,15 @@ export function RequestForm({
   const [dropped, setDropped] = useState<number[]>([]);
   const initialAmount = Number(editing?.amountMinor) || null;
 
-  // Personnel start by typing; Finance usually has the bill's picture. One
-  // being edited opens the way it was entered.
-  const [mode, setMode] = useState<Mode>(initialAmount || (!editing && base === MY_REQUESTS) ? 'fields' : 'image');
+  // A new one opens online; one being edited, the way it was entered.
+  const [mode, setMode] = useState<Mode>(!editing || editing.link ? 'link' : initialAmount ? 'fields' : 'image');
   const [title, setTitle] = useState(initialAmount ? editing?.title ?? '' : '');
   const [unit, setUnit] = useState<Unit>(
     editing && editing.currency !== Currency.IRR ? (editing.currency as Unit) : 'toman'
   );
   // Rial for toman/rial, hundredths for a foreign currency — what the API takes.
   const [amount, setAmount] = useState<number | null>(initialAmount);
+  const [link, setLink] = useState(editing?.link ?? '');
   const [description, setDescription] = useState(editing?.description ?? '');
   const [accountName, setAccountName] = useState(editing?.accountName ?? '');
   const [accountNumber, setAccountNumber] = useState(editing?.accountNumber ?? '');
@@ -65,7 +65,13 @@ export function RequestForm({
   const [files, setFiles] = useState<File[]>([]);
 
   const foreign = unit !== 'toman' && unit !== 'rial';
-  const valid = mode === 'image' ? files.length + kept.length > 0 : title.trim().length > 0 && (amount ?? 0) > 0;
+  // Pasted addresses often come without the scheme.
+  const url = link.trim() && (/^https?:\/\//i.test(link.trim()) ? link.trim() : `https://${link.trim()}`);
+  const valid = {
+    image: files.length + kept.length > 0,
+    link: !!url,
+    fields: title.trim().length > 0 && (amount ?? 0) > 0,
+  }[mode];
   const addFiles = (more: File[]) => setFiles((prev) => [...prev, ...more]);
 
   const save = async () => {
@@ -74,6 +80,7 @@ export function RequestForm({
       const data = {
         description: description.trim() || undefined,
         official,
+        ...(mode === 'link' ? { link: url } : {}),
         ...(mode === 'fields'
           ? {
               title: title.trim(),
@@ -84,7 +91,9 @@ export function RequestForm({
             }
           : {}),
       };
-      const saved = editing ? await update.submit({ id: editing.id, data }) : await create.submit({ ...data, fileCount: files.length });
+      const saved = editing
+        ? await update.submit({ id: editing.id, data })
+        : await create.submit({ ...data, fileCount: files.length });
       if (editing) {
         for (const fileId of dropped) await removeFile.submit(fileId);
       }
@@ -116,25 +125,32 @@ export function RequestForm({
         </div>
 
         <div className="min-h-0 grow space-y-4 overflow-y-auto p-5">
-          <div className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1">
-            {(
-              [
-                ['image', 'تصویر'],
-                ['fields', 'ورود دستی'],
-              ] as const
-            ).map(([value, text]) => (
+          <div className="grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1">
+            {MODES.map(([value, text, Icon]) => (
               <button
                 key={value}
                 type="button"
                 onClick={() => setMode(value)}
-                className={`rounded-lg py-2 text-sm font-medium transition ${
+                className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-sm font-medium transition ${
                   mode === value ? 'bg-white text-slate-800 shadow-card' : 'text-slate-500'
                 }`}
               >
+                <Icon className="size-4" />
                 {text}
               </button>
             ))}
           </div>
+
+          {mode === 'link' && (
+            <Input
+              label="لینک پرداخت"
+              placeholder="آدرس صفحهٔ پرداخت"
+              dir="ltr"
+              className="text-left placeholder:text-right"
+              value={link}
+              onChange={(e) => setLink(e.target.value)}
+            />
+          )}
 
           {mode === 'fields' && (
             <>
@@ -187,28 +203,29 @@ export function RequestForm({
             </>
           )}
 
-          {kept.length > 0 && (
-            <ul className="flex flex-wrap gap-3">
-              {kept.map((file) => (
-                <li key={file.id} className="flex items-center gap-1">
-                  <Thumb url={file.url} mime={file.mimeType} />
-                  <button
-                    type="button"
-                    aria-label="حذف فایل"
-                    className="text-slate-400 hover:text-rose-500"
-                    onClick={() => {
-                      setKept((prev) => prev.filter((f) => f.id !== file.id));
-                      setDropped((prev) => [...prev, file.id]);
-                    }}
-                  >
-                    <IconX className="size-4" />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
+          <div>
+            {label('ضمیمه')}
+            {kept.length > 0 && (
+              <ul className="mb-3 flex flex-wrap gap-3">
+                {kept.map((file) => (
+                  <li key={file.id} className="flex items-center gap-1">
+                    <Thumb url={file.url} mime={file.mimeType} />
+                    <button
+                      type="button"
+                      aria-label="حذف فایل"
+                      className="text-slate-400 hover:text-rose-500"
+                      onClick={() => {
+                        setKept((prev) => prev.filter((f) => f.id !== file.id));
+                        setDropped((prev) => [...prev, file.id]);
+                      }}
+                    >
+                      <IconX className="size-4" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
 
-          {mode === 'image' && (
             <FileDropZone onFiles={addFiles} className="rounded-xl border border-dashed border-slate-300">
               <div className="flex items-center justify-between gap-2 px-4 py-3">
                 <span className="text-sm text-slate-400">{DROP_HINT}</span>
@@ -233,7 +250,7 @@ export function RequestForm({
                 </ul>
               )}
             </FileDropZone>
-          )}
+          </div>
 
           <div>
             {label('توضیحات')}
