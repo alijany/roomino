@@ -8,11 +8,12 @@ import { Badge, Button, CurrencyInput, Dropdown, Input, Modal } from '@/ui/atoms
 import { DataView, Table } from '@/ui/molecules';
 import { DatePickerField } from '@/ui/molecules/date-picker-field';
 import { PageHeader, Panel } from '@/app/dashboard/attendance/attendance.component.layout';
-import { IconArrowBarToUp, IconBuildingBank, IconChevronDown, IconChevronUp, IconEye, IconPlus, IconScale, IconSearch, IconX } from '@tabler/icons-react';
+import { IconArrowBarToUp, IconBuildingBank, IconChevronDown, IconChevronUp, IconPlus, IconSearch, IconX } from '@tabler/icons-react';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { toast } from 'react-toastify';
 import { useCashBalances, useCashMeta, useReconcileCashAccount, useReorderCashAccounts } from '../cashbook.api';
+import { AccountActions } from '../cashbook.component.account-actions';
 import { AccountFormModal } from '../cashbook.component.account-form';
 import { ACCOUNT_TYPE_LABELS } from '../cashbook.constants';
 import { CashAccount, CashAccountType, CashBalance } from '../cashbook.types';
@@ -273,16 +274,13 @@ export default function CashbookAccountsPage() {
                             </>
                           )}
                           {a.active && (
-                            <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setChecking(a)}>
-                              <IconScale className="size-4" />
-                              ثبت موجودی
+                            <AccountActions accountId={a.id} onSaved={balances.refresh} />
+                          )}
+                          {a.active && (
+                            <Button variant="outline" size="sm" onClick={() => setChecking(a)}>
+                              موجودی
                             </Button>
                           )}
-                          <Link href={`/admin/cashbook/accounts/${a.id}`}>
-                            <Button variant="outline" size="sm" className="!px-2" aria-label="مشاهده" title="مشاهده">
-                              <IconEye className="size-4" />
-                            </Button>
-                          </Link>
                         </div>
                       ),
                     },

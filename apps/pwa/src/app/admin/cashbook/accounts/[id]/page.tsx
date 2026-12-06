@@ -31,6 +31,7 @@ import {
   useReconcileCashAccount,
   useRemoveCashReconciliation,
 } from '../../cashbook.api';
+import { AccountActions } from '../../cashbook.component.account-actions';
 import { AccountFormModal } from '../../cashbook.component.account-form';
 import { ACCOUNT_TYPE_LABELS } from '../../cashbook.constants';
 import { CashDailyRow } from '../../cashbook.types';
@@ -268,6 +269,7 @@ export default function CashbookAccountPage() {
                     <DatePickerField label="تا تاریخ" value={rangeTo} onSelect={pickTo} />
                   </>
                 )}
+                {account?.active && <AccountActions accountId={accountId} onSaved={daily.refresh} />}
                 <Link href={RouteItems.cashbookAccounts.href}>
                   <Button variant="outline" size="sm" className="!px-2" aria-label="بازگشت به حساب‌ها" title="بازگشت به حساب‌ها">
                     <IconArrowRight className="size-4" />

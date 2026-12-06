@@ -32,6 +32,7 @@ export function TransactionForm({
   onClose,
   onSaved,
   initialKind = 'out',
+  initialAccountId,
   editing,
   prefill,
 }: {
@@ -39,6 +40,8 @@ export function TransactionForm({
   onClose: () => void;
   onSaved: (savedId?: number, settles?: boolean) => void;
   initialKind?: CashKind;
+  /** The account a new entry starts on. */
+  initialAccountId?: number;
   /** A transaction to correct instead of adding a new one. */
   editing?: CashTransaction | null;
   /** Starting values for a new entry, and the pictures to read them from. */
@@ -115,6 +118,7 @@ export function TransactionForm({
       setPeriodMonth(editing.periodMonth);
     } else {
       setKind(initialKind);
+      if (initialAccountId) setAccountId(initialAccountId);
       if (prefill) {
         setAmount(prefill.amount ?? null);
         setDescription(prefill.description ?? '');
@@ -123,7 +127,7 @@ export function TransactionForm({
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, initialKind, editing?.id]);
+  }, [isOpen, initialKind, initialAccountId, editing?.id]);
 
   const accounts = useMemo(() => meta?.accounts.filter((a) => a.active) ?? [], [meta]);
   const accountOptions = useMemo(
@@ -199,11 +203,13 @@ export function TransactionForm({
   };
 
   const transfer = kind === 'transfer';
+  const receipt = kind === 'in';
   const canSeeUnofficial = !!meta?.canSeeUnofficial;
   // A transaction on an unofficial account is itself unofficial.
   const unofficialAccount = accounts.find((a) => a.id === accountId)?.official === false;
   // A new one starts unofficial; whoever may not record those stays official.
-  const official = !unofficialAccount && (officialPicked ?? editing?.official ?? !canSeeUnofficial);
+  // A receipt takes its account's standing; there is no choice to make.
+  const official = !unofficialAccount && (receipt ? editing?.official ?? true : officialPicked ?? editing?.official ?? !canSeeUnofficial);
 
   /** Fills the payment details from the picked counterparty, where it has them. */
   const fillFrom = (id: number | null) => {
@@ -264,8 +270,8 @@ export function TransactionForm({
         counterpartyId: counterpartyId ?? undefined,
         counterpartyName: !counterpartyId && counterpartyName.trim() ? counterpartyName.trim() : undefined,
         saveCounterparty: !counterpartyId && counterpartyName.trim() ? saveCounterparty : undefined,
-        accountNumber: transfer ? undefined : accountNumber.trim() || undefined,
-        nationalId: transfer ? undefined : nationalId.trim() || undefined,
+        accountNumber: transfer || receipt ? undefined : accountNumber.trim() || undefined,
+        nationalId: transfer || receipt ? undefined : nationalId.trim() || undefined,
         periodMonth: periodMonth ?? undefined,
         description: description.trim() || undefined,
         reference: reference.trim() || undefined,
@@ -458,7 +464,7 @@ export function TransactionForm({
               )}
             </div>
 
-            {!transfer && (
+            {!transfer && !receipt && (
               <div className="grid items-start gap-4 sm:grid-cols-[auto_1fr_11rem]">
                 <div>
                   {label('نوع پرداخت')}
