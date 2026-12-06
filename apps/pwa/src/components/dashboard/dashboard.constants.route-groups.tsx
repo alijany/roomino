@@ -123,6 +123,14 @@ export const RouteItems = {
     roles: false as const,
     icon: <IconCashBanknote className="size-5" />
   },
+  // Not in a group's `routes`: it is a grant given to a person in the cash
+  // ledger's settings, so the menu adds it once the server says it is theirs.
+  myRecurring: {
+    href: "/dashboard/recurring-expenses",
+    label: "هزینه‌های دوره‌ای",
+    roles: false as const,
+    icon: <IconRepeat className="size-5" />
+  },
   financeQueue: {
     href: "/admin/finance/queue",
     label: "پرداختنی‌ها",

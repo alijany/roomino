@@ -52,6 +52,13 @@ export class ReorderCashAccountsDto {
   ids: number[];
 }
 
+export class SetRecurringAccessDto {
+  @IsArray()
+  @ArrayMaxSize(200)
+  @IsInt({ each: true })
+  userIds: number[];
+}
+
 export class CreateCashCategoryDto {
   @IsString()
   @IsNotEmpty({ message: 'کد سرفصل را وارد کنید' })

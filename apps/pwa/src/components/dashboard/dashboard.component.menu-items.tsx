@@ -5,7 +5,7 @@ import { IconChevronDown, IconUserFilled } from "@tabler/icons-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import React from "react";
-import { useReadyRequestCount, useRecurringDueCount } from "@/app/admin/finance/finance.api";
+import { useMyRecurringAccess, useReadyRequestCount, useRecurringDueCount } from "@/app/admin/finance/finance.api";
 import { useMyToday } from "@/app/dashboard/attendance/attendance.api";
 import { useMyOnCallSummary } from "@/app/dashboard/oncall/oncall.api";
 import { useAuth } from "../auth/auth.context.provider";
@@ -26,6 +26,7 @@ export function MenuItems({ className, itemClassName, onClose }: MenuItemsProps)
   const { hasAnyRole, selectedRole } = useAuth();
   const { data: attendance } = useMyToday();
   const { data: onCall } = useMyOnCallSummary();
+  const { data: recurringAccess } = useMyRecurringAccess();
   const { data: recurringDue } = useRecurringDueCount(hasAnyRole(RouteItems.financeRecurring.roles));
   const { data: readyRequests } = useReadyRequestCount(hasAnyRole(RouteItems.financeQueue.roles));
   // Work waiting behind a menu link, by its address.
@@ -56,6 +57,8 @@ export function MenuItems({ className, itemClassName, onClose }: MenuItemsProps)
         ...group.routes.filter(route => !route.roles || hasAnyRole(route.roles)),
         // "My team" is an approver assignment, not a role — the server knows.
         ...(group.id === "attendance" && attendance?.isApprover ? [RouteItems.attendanceTeam] : []),
+        // A grant from the cash ledger's settings, not a role.
+        ...(group.label === "مالی" && recurringAccess?.granted ? [RouteItems.myRecurring] : []),
         // Only people on the on-call list have a کشیک of their own.
         ...(group.id === "attendance" && onCall?.eligible ? [RouteItems.attendanceMyOncall] : []),
         // The on-call manager's way into the management page, right below it.

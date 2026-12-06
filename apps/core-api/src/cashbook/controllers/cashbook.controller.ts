@@ -37,6 +37,7 @@ import {
   ReconcileAccountDto,
   UpdateCashAccountDto,
   ReorderCashAccountsDto,
+  SetRecurringAccessDto,
   UpdateCashCategoryDto,
   UpdateCashCounterpartyDto,
   UpdateCashTagDto,
@@ -48,6 +49,7 @@ import { CashbookImportService } from '../services/cashbook-import.service';
 import { CashbookLookupService } from '../services/cashbook-lookup.service';
 import { CashbookReportService } from '../services/cashbook-report.service';
 import { CashbookTasminoService } from '../services/cashbook-tasmino.service';
+import { RecurringAccessService } from '../services/recurring-access.service';
 import { CashbookTelegramService } from '../services/cashbook-telegram.service';
 import { CashbookTransactionService } from '../services/cashbook-transaction.service';
 
@@ -76,6 +78,7 @@ export class CashbookController {
     private readonly reports: CashbookReportService,
     private readonly importer: CashbookImportService,
     private readonly telegram: CashbookTelegramService,
+    private readonly recurringAccess: RecurringAccessService,
   ) {}
 
   // --- lookups ---------------------------------------------------------------
@@ -317,5 +320,25 @@ export class CashbookController {
   @Delete('telegram')
   telegramDisconnect() {
     return this.telegram.disconnect();
+  }
+
+  // --- who may register recurring expenses from their own panel -------------
+
+  @Get('recurring-access')
+  recurringAccessList() {
+    return this.recurringAccess.list();
+  }
+
+  @Get('recurring-access/users')
+  recurringAccessUsers(
+    @Query('text') text?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.recurringAccess.search(text, Number(limit) || 8);
+  }
+
+  @Put('recurring-access')
+  recurringAccessSet(@Body() dto: SetRecurringAccessDto) {
+    return this.recurringAccess.set(dto.userIds);
   }
 }

@@ -10,6 +10,7 @@ import { PayrollMeController } from './controllers/payroll-me.controller';
 import { PayrollSettingController } from './controllers/payroll-setting.controller';
 import { SalaryChangeController } from './controllers/salary-change.controller';
 import { PaymentRequestController } from './controllers/payment-request.controller';
+import { MyRecurringExpenseController } from './controllers/my-recurring-expense.controller';
 import { RecurringExpenseController } from './controllers/recurring-expense.controller';
 import { FinalSettlementController } from './controllers/final-settlement.controller';
 import { FinalSettlementEntity } from './entities/final-settlement.entity';
@@ -67,6 +68,7 @@ import { RecurringExpenseService } from './services/recurring-expense.service';
     PaymentRequestController,
     MyPaymentRequestController,
     RecurringExpenseController,
+    MyRecurringExpenseController,
     PayrollSettingController,
     SalaryChangeController,
     PayrollController,

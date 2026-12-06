@@ -13,6 +13,7 @@ import {
   useSaveCashCategory,
   useSaveCashTag,
 } from '../cashbook.api';
+import { RecurringAccessSettings } from '../cashbook.component.recurring-access';
 import { CashTelegramSettings } from '../cashbook.component.telegram';
 import { FLOW_CLASS_LABELS } from '../cashbook.constants';
 import { CashFlowClass } from '../cashbook.types';
@@ -60,7 +61,7 @@ export default function CashbookSettingsPage() {
             </div>
             <div className="min-w-0 flex-1 basis-48">
               <h1>تنظیمات حسابداری نقدی</h1>
-              <p>سرفصل‌ها، برچسب‌ها و اعلان گروه مالی.</p>
+              <p>سرفصل‌ها، برچسب‌ها، اعلان گروه مالی و دسترسی‌ها.</p>
             </div>
           </div>
 
@@ -79,7 +80,7 @@ export default function CashbookSettingsPage() {
                 {t.label}
               </button>
             ))}
-            {tab !== 'general' && (
+            {(tab === 'categories' || tab === 'tags') && (
               <Input
                 containerClassName="ms-auto w-56"
                 placeholder="جستجو"
@@ -90,9 +91,14 @@ export default function CashbookSettingsPage() {
           </div>
 
           <div className="flex grow flex-col overflow-hidden ui-surface p-2">
-            <div className="overflow-auto p-2 lg:p-3">
+            <div className="min-h-[26rem] overflow-auto p-2 lg:p-3">
               <DataView data={meta.data} error={meta.error} isLoading={meta.isLoading} onRetry={meta.refresh}>
-                {tab === 'general' && <CashTelegramSettings />}
+                {tab === 'general' && (
+                  <div className="space-y-4">
+                    <CashTelegramSettings />
+                    <RecurringAccessSettings />
+                  </div>
+                )}
 
                 {tab === 'categories' && (
                   <div className="space-y-3">

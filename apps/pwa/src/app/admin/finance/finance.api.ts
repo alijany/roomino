@@ -120,6 +120,24 @@ export function useDeleteAttachment(base = REQUESTS) {
 
 // --- recurring expenses ------------------------------------------------------
 
+const RECURRING = '/admin/finance/recurring';
+/** A person's own, for whoever was given that access. */
+export const MY_RECURRING = '/finance/my-recurring';
+
+/** Whether the signed-in user may register recurring expenses from their panel. */
+export function useMyRecurringAccess() {
+  return useSwrHelper(useSWR<{ granted: boolean }>(`${MY_RECURRING}/access`, fetcher));
+}
+
+export function useMyRecurringExpenses(filters?: { page?: number; limit?: number; text?: string }) {
+  return useSwrHelper(
+    useSWR<{ items: RecurringExpense[]; meta: PaginationMeta }>(
+      withQuery(MY_RECURRING, filters as Record<string, never>),
+      fetcher
+    )
+  );
+}
+
 export function useRecurringExpenses(filters?: RecurringFilterDto) {
   return useSwrHelper(
     useSWR<{ items: RecurringExpense[]; meta: PaginationMeta }>(
@@ -148,18 +166,16 @@ export function useRecurringPayments(id: number | null) {
   );
 }
 
-export function useCreateRecurring() {
-  return useSwrMutationHelper(
-    useSWRMutation('/admin/finance/recurring', postFetcher<CreateRecurringDto, RecurringExpense>)
-  );
+export function useCreateRecurring(base = RECURRING) {
+  return useSwrMutationHelper(useSWRMutation(base, postFetcher<CreateRecurringDto, RecurringExpense>));
 }
 
-export function useUpdateRecurring() {
+export function useUpdateRecurring(base = RECURRING) {
   return useSwrMutationHelper(
     useSWRMutation(
-      '/admin/finance/recurring',
+      base,
       (_key: string, { arg }: { arg: { id: number; data: Partial<CreateRecurringDto> } }) =>
-        patchFetcher<Partial<CreateRecurringDto>, RecurringExpense>(`/admin/finance/recurring/${arg.id}`, {
+        patchFetcher<Partial<CreateRecurringDto>, RecurringExpense>(`${base}/${arg.id}`, {
           arg: arg.data,
         })
     )
@@ -178,10 +194,10 @@ export function useCreateRecurringRequest() {
   );
 }
 
-export function useDeleteRecurring() {
+export function useDeleteRecurring(base = RECURRING) {
   return useSwrMutationHelper(
-    useSWRMutation('/admin/finance/recurring', (_key: string, { arg }: { arg: number }) =>
-      deleteFetcher<{ success: boolean; deactivated: boolean }>(`/admin/finance/recurring/${arg}`)
+    useSWRMutation(base, (_key: string, { arg }: { arg: number }) =>
+      deleteFetcher<{ success: boolean; deactivated: boolean }>(`${base}/${arg}`)
     )
   );
 }

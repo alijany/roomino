@@ -11,6 +11,7 @@ import { CashTransactionLineEntity } from './entities/cash-transaction-line.enti
 import { CashTransactionEntity } from './entities/cash-transaction.entity';
 import { NotificationModule } from '../notification/notification.module';
 import { S3StorageModule } from '../storage/s3-storage.module';
+import { RecurringAccessService } from './services/recurring-access.service';
 import { CashbookTelegramService } from './services/cashbook-telegram.service';
 import { CashbookAccountService } from './services/cashbook-account.service';
 import { CashbookAttachmentService } from './services/cashbook-attachment.service';
@@ -50,7 +51,12 @@ import { CashbookTransactionService } from './services/cashbook-transaction.serv
     CashbookReportService,
     CashbookImportService,
     CashbookTelegramService,
+    RecurringAccessService,
   ],
-  exports: [CashbookAttachmentService, CashbookTelegramService],
+  exports: [
+    CashbookAttachmentService,
+    CashbookTelegramService,
+    RecurringAccessService,
+  ],
 })
 export class CashbookModule {}

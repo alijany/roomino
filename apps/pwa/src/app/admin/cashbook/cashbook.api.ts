@@ -286,3 +286,25 @@ export function useCashTelegramDisconnect() {
     useSWRMutation(`${BASE}/telegram`, (url: string) => deleteFetcher<CashTelegram>(url)),
   );
 }
+
+// --- who may register recurring expenses from their own panel -----------------
+
+export interface RecurringRegistrar {
+  id: number;
+  name: string | null;
+  personnelCode: string | null;
+  jobTitle: string | null;
+  profilePicture: string | null;
+}
+
+export const RECURRING_ACCESS = `${BASE}/recurring-access`;
+
+export function useRecurringRegistrars() {
+  return useSwrHelper(useSWR<{ items: RecurringRegistrar[] }>(RECURRING_ACCESS, fetcher));
+}
+
+export function useSetRecurringRegistrars() {
+  return useSwrMutationHelper(
+    useSWRMutation(RECURRING_ACCESS, putFetcher<{ userIds: number[] }, { items: RecurringRegistrar[] }>),
+  );
+}
