@@ -177,6 +177,15 @@ export function useReconcileCashAccount(id: number) {
   );
 }
 
+/** Records that the bank shows exactly what the books say at the end of `date`. */
+export async function confirmCashBalance(id: number, date: string) {
+  const daily = await fetcher<CashDaily>(withQuery(`${BASE}/accounts/${id}/daily`, { from: date, to: date }));
+  const closing = daily.days.find((d) => d.date === date)?.closing ?? daily.closing;
+  await postFetcher<{ date: string; bankBalance: number }, unknown>(`${BASE}/accounts/${id}/reconciliations`, {
+    arg: { date, bankBalance: closing },
+  });
+}
+
 export function useRemoveCashReconciliation(id: number) {
   return useSwrMutationHelper(
     useSWRMutation(

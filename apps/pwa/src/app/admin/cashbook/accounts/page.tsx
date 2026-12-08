@@ -4,16 +4,17 @@ import { RoleProtectedRoute } from '@/components/auth/auth.component.role-protec
 import { RouteItems } from '@/components/dashboard/dashboard.constants.route-groups';
 import { DashbaordLayout } from '@/components/dashboard/dashboard.layout';
 import { formatMoney } from '@/libs/format/format.util';
-import { Badge, Button, CurrencyInput, Dropdown, Input, Modal } from '@/ui/atoms';
+import { Button, CurrencyInput, Dropdown, Input, Modal } from '@/ui/atoms';
 import { DataView, Table } from '@/ui/molecules';
 import { DatePickerField } from '@/ui/molecules/date-picker-field';
 import { PageHeader, Panel } from '@/app/dashboard/attendance/attendance.component.layout';
-import { IconArrowBarToUp, IconBuildingBank, IconChevronDown, IconChevronUp, IconPlus, IconSearch, IconX } from '@tabler/icons-react';
+import { IconArrowBarToUp, IconBuildingBank, IconCheck, IconChevronDown, IconChevronUp, IconPlus, IconSearch, IconX } from '@tabler/icons-react';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { toast } from 'react-toastify';
-import { useCashBalances, useCashMeta, useReconcileCashAccount, useReorderCashAccounts } from '../cashbook.api';
+import { confirmCashBalance, useCashBalances, useCashMeta, useReconcileCashAccount, useReorderCashAccounts } from '../cashbook.api';
 import { AccountActions } from '../cashbook.component.account-actions';
+import { DifferenceBadge } from '../cashbook.component.difference';
 import { AccountFormModal } from '../cashbook.component.account-form';
 import { ACCOUNT_TYPE_LABELS } from '../cashbook.constants';
 import { CashAccount, CashAccountType, CashBalance } from '../cashbook.types';
@@ -82,6 +83,23 @@ export default function CashbookAccountsPage() {
   const [type, setType] = useState<CashAccountType | null>(null);
   const [official, setOfficial] = useState<boolean | null>(null);
   const [showAll, setShowAll] = useState(false);
+
+  const [confirming, setConfirming] = useState<number | null>(null);
+  const yesterday = toApiDate(new Date(Date.now() - 24 * 3600 * 1000));
+
+  // The bank shows what the books say for yesterday: one click records it.
+  const confirm = async (account: CashAccount) => {
+    setConfirming(account.id);
+    try {
+      await confirmCashBalance(account.id, yesterday);
+      toast.success('موجودی تأیید شد');
+      balances.refresh();
+    } catch (error) {
+      toast.error((error as Error)?.message ?? 'ثبت انجام نشد');
+    } finally {
+      setConfirming(null);
+    }
+  };
 
   const canSeeUnofficial = !!meta.data?.canSeeUnofficial;
   const balanceOf = useMemo(
@@ -242,15 +260,7 @@ export default function CashbookAccountsPage() {
                         return (
                           <div className="flex flex-col items-start gap-1">
                             <span className="text-xs text-slate-500">{jalaliDate(last.date)}</span>
-                            {last.difference === 0 ? (
-                              <Badge tone="success">بدون مغایرت</Badge>
-                            ) : (
-                              <Badge tone="warning">
-                                <span dir="ltr" className="tabular-nums">
-                                  {formatMoney(last.difference, { withUnit: false })}
-                                </span>
-                              </Badge>
-                            )}
+                            <DifferenceBadge difference={last.difference} />
                           </div>
                         );
                       },
@@ -277,9 +287,27 @@ export default function CashbookAccountsPage() {
                             <AccountActions accountId={a.id} onSaved={balances.refresh} />
                           )}
                           {a.active && (
-                            <Button variant="outline" size="sm" onClick={() => setChecking(a)}>
-                              موجودی
-                            </Button>
+                            <div className="inline-flex divide-x divide-x-reverse divide-slate-200 overflow-hidden rounded-lg border border-slate-200 bg-white text-sm">
+                              <button
+                                type="button"
+                                className="px-3 py-1.5 font-medium text-slate-700 transition hover:bg-slate-50"
+                                onClick={() => setChecking(a)}
+                              >
+                                موجودی
+                              </button>
+                              {(balanceOf.get(a.id)?.last?.date ?? '') < yesterday && (
+                                <button
+                                  type="button"
+                                  className="px-2 text-emerald-600 transition hover:bg-emerald-50 disabled:opacity-50"
+                                  aria-label="تأیید موجودی دیروز"
+                                  title="بانک دیروز همین را نشان می‌دهد"
+                                  disabled={confirming !== null}
+                                  onClick={() => confirm(a)}
+                                >
+                                  <IconCheck className="size-4" />
+                                </button>
+                              )}
+                            </div>
                           )}
                         </div>
                       ),

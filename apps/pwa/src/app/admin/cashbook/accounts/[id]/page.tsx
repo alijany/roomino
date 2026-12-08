@@ -11,10 +11,10 @@ import { DatePickerField } from '@/ui/molecules/date-picker-field';
 import {
   IconArrowRight,
   IconBuildingBank,
+  IconCheck,
   IconPencil,
   IconChevronLeft,
   IconChevronRight,
-  IconScale,
   IconTrash,
   IconX,
 } from '@tabler/icons-react';
@@ -32,6 +32,7 @@ import {
   useRemoveCashReconciliation,
 } from '../../cashbook.api';
 import { AccountActions } from '../../cashbook.component.account-actions';
+import { DifferenceBadge } from '../../cashbook.component.difference';
 import { AccountFormModal } from '../../cashbook.component.account-form';
 import { ACCOUNT_TYPE_LABELS } from '../../cashbook.constants';
 import { CashDailyRow } from '../../cashbook.types';
@@ -58,16 +59,7 @@ function Trend({ values }: { values: number[] }) {
 function Check({ row }: { row: CashDailyRow }) {
   const check = row.reconciliation;
   if (!check) return <span className="text-slate-300">—</span>;
-  return check.difference === 0 ? (
-    <Badge tone="success">بدون مغایرت</Badge>
-  ) : (
-    <span className="flex items-center gap-2">
-      <Badge tone="danger">مغایرت</Badge>
-      <span dir="ltr" className="text-xs font-semibold tabular-nums text-rose-600">
-        {money(check.difference)}
-      </span>
-    </span>
-  );
+  return <DifferenceBadge difference={check.difference} />;
 }
 
 export default function CashbookAccountPage() {
@@ -154,6 +146,17 @@ export default function CashbookAccountPage() {
       if (result?.difference === 0) toast.success('موجودی با بانک یکی است');
       else toast.warning(`مغایرت ${money(Math.abs(result?.difference ?? 0))} تومان ثبت شد`);
       setChecking(null);
+      daily.refresh();
+    } catch (error) {
+      toast.error((error as Error)?.message ?? 'ثبت انجام نشد');
+    }
+  };
+
+  // The bank shows what the books say: one click records it as checked.
+  const confirmCheck = async (row: CashDailyRow) => {
+    try {
+      await reconcile.submit({ date: row.date, bankBalance: row.closing });
+      toast.success('موجودی تأیید شد');
       daily.refresh();
     } catch (error) {
       toast.error((error as Error)?.message ?? 'ثبت انجام نشد');
@@ -372,16 +375,27 @@ export default function CashbookAccountPage() {
                       header: '',
                       className: 'w-1 whitespace-nowrap',
                       render: (d) => (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="!px-2"
-                          aria-label="ثبت موجودی بانک"
-                          title="ثبت موجودی بانک"
-                          onClick={() => openCheck(d)}
-                        >
-                          <IconScale className="size-4" />
-                        </Button>
+                        <div className="inline-flex divide-x divide-x-reverse divide-slate-200 overflow-hidden rounded-lg border border-slate-200 bg-white text-sm">
+                          <button
+                            type="button"
+                            className="px-3 py-1.5 font-medium text-slate-700 transition hover:bg-slate-50"
+                            onClick={() => openCheck(d)}
+                          >
+                            موجودی
+                          </button>
+                          {!d.reconciliation && d.date <= today && (
+                            <button
+                              type="button"
+                              className="px-2 text-emerald-600 transition hover:bg-emerald-50 disabled:opacity-50"
+                              aria-label="تأیید موجودی"
+                              title="بانک همین را نشان می‌دهد"
+                              disabled={reconcile.isLoading}
+                              onClick={() => confirmCheck(d)}
+                            >
+                              <IconCheck className="size-4" />
+                            </button>
+                          )}
+                        </div>
                       ),
                     },
                   ]}
@@ -468,12 +482,8 @@ export default function CashbookAccountPage() {
                   <span className="text-slate-500">اختلاف</span>
                   {liveDifference === null ? (
                     <span className="text-slate-400">—</span>
-                  ) : liveDifference === 0 ? (
-                    <Badge tone="success">بدون مغایرت</Badge>
                   ) : (
-                    <span dir="ltr" className="font-semibold tabular-nums text-rose-600">
-                      {formatMoney(liveDifference)}
-                    </span>
+                    <DifferenceBadge difference={liveDifference} />
                   )}
                 </div>
               </div>
