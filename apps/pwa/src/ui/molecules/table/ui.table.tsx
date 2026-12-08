@@ -29,6 +29,8 @@ export interface TableProps<T> {
   rows: T[];
   rowKey: (row: T) => string | number;
   onRowClick?: (row: T) => void;
+  /** Extra classes for one row, e.g. to set today apart. */
+  rowClassName?: (row: T) => string | undefined;
   className?: string;
 }
 
@@ -37,6 +39,7 @@ export function Table<T>({
   rows,
   rowKey,
   onRowClick,
+  rowClassName,
   className,
 }: TableProps<T>) {
   const interactive = Boolean(onRowClick);
@@ -67,6 +70,7 @@ export function Table<T>({
             {rows.map((row) => (
               <tr
                 key={rowKey(row)}
+                data-row-key={rowKey(row)}
                 onClick={interactive ? () => onRowClick?.(row) : undefined}
                 tabIndex={interactive ? 0 : undefined}
                 role={interactive ? "button" : undefined}
@@ -82,6 +86,7 @@ export function Table<T>({
                 }
                 className={cn(
                   "border-b border-slate-100 last:border-b-0 transition-colors",
+                  rowClassName?.(row),
                   interactive &&
                     "cursor-pointer hover:bg-slate-50 focus:outline-none focus-visible:bg-sky-50 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary"
                 )}
@@ -116,6 +121,7 @@ export function Table<T>({
           return (
             <div
               key={rowKey(row)}
+              data-row-key={rowKey(row)}
               onClick={interactive ? () => onRowClick?.(row) : undefined}
               tabIndex={interactive ? 0 : undefined}
               role={interactive ? "button" : undefined}
@@ -131,6 +137,7 @@ export function Table<T>({
               }
               className={cn(
                 "ui-surface flex flex-col gap-3 p-4",
+                rowClassName?.(row),
                 interactive &&
                   "cursor-pointer transition-colors active:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
               )}

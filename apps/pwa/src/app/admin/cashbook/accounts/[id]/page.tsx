@@ -21,7 +21,7 @@ import {
 import { addMonths, endOfMonth, format as formatJalali, startOfMonth } from 'date-fns-jalali';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'react-toastify';
 import {
   useCashAccountDaily,
@@ -32,6 +32,7 @@ import {
   useRemoveCashReconciliation,
 } from '../../cashbook.api';
 import { AccountActions } from '../../cashbook.component.account-actions';
+import { DayTransactions, DaySide } from '../../cashbook.component.day-transactions';
 import { DifferenceBadge } from '../../cashbook.component.difference';
 import { AccountFormModal } from '../../cashbook.component.account-form';
 import { ACCOUNT_TYPE_LABELS } from '../../cashbook.constants';
@@ -105,6 +106,7 @@ export default function CashbookAccountPage() {
   const [feeAmount, setFeeAmount] = useState<number | null>(null);
 
   const [checking, setChecking] = useState<CashDailyRow | null>(null);
+  const [day, setDay] = useState<{ date: string; side: DaySide } | null>(null);
   const [date, setDate] = useState(new Date());
   const [bank, setBank] = useState<number | null>(null);
   const [note, setNote] = useState('');
@@ -116,6 +118,14 @@ export default function CashbookAccountPage() {
     if (!data) return 0;
     return (isCurrent ? data.days.find((d) => d.date === today) : undefined)?.closing ?? data.closing;
   }, [data, isCurrent, today]);
+
+  // Opening this month lands on today rather than on the 1st.
+  useEffect(() => {
+    if (!isCurrent || !data) return;
+    const row = [...document.querySelectorAll<HTMLElement>(`[data-row-key="${today}"]`)].find((el) => el.offsetParent);
+    row?.scrollIntoView({ block: 'center' });
+  }, [isCurrent, data, today]);
+
   const totals = useMemo(
     () =>
       (data?.days ?? []).reduce(
@@ -348,18 +358,42 @@ export default function CashbookAccountPage() {
                 <Table
                   rows={data?.days ?? []}
                   rowKey={(d) => d.date}
+                  rowClassName={(d) => (d.date === today ? 'bg-sky-50/60' : d.date > today ? 'opacity-50' : undefined)}
                   columns={[
                     {
                       key: 'date',
                       header: 'تاریخ',
                       render: (d) => (
-                        <span className={d.count ? 'font-medium text-slate-800' : 'text-slate-400'}>
-                          {jalaliDate(d.date)}
+                        <span className="inline-flex items-center gap-2">
+                          <span className={d.count ? 'font-medium text-slate-800' : 'text-slate-400'}>{jalaliDate(d.date)}</span>
+                          {d.date === today && <Badge tone="info">امروز</Badge>}
                         </span>
                       ),
                     },
-                    { key: 'in', header: 'ورودی', render: (d) => (d.in + d.transferIn ? <span className="text-emerald-600">{money(d.in + d.transferIn)}</span> : <span className="text-slate-300">—</span>) },
-                    { key: 'out', header: 'خروجی', render: (d) => (d.out + d.transferOut ? <span className="text-rose-600">{money(d.out + d.transferOut)}</span> : <span className="text-slate-300">—</span>) },
+                    {
+                      key: 'in',
+                      header: 'ورودی',
+                      render: (d) =>
+                        d.in + d.transferIn ? (
+                          <button type="button" className="text-emerald-600 hover:underline" onClick={() => setDay({ date: d.date, side: 'in' })}>
+                            {money(d.in + d.transferIn)}
+                          </button>
+                        ) : (
+                          <span className="text-slate-300">—</span>
+                        ),
+                    },
+                    {
+                      key: 'out',
+                      header: 'خروجی',
+                      render: (d) =>
+                        d.out + d.transferOut ? (
+                          <button type="button" className="text-rose-600 hover:underline" onClick={() => setDay({ date: d.date, side: 'out' })}>
+                            {money(d.out + d.transferOut)}
+                          </button>
+                        ) : (
+                          <span className="text-slate-300">—</span>
+                        ),
+                    },
                     {
                       key: 'closing',
                       header: 'موجودی پایان روز',
@@ -374,7 +408,9 @@ export default function CashbookAccountPage() {
                       key: 'actions',
                       header: '',
                       className: 'w-1 whitespace-nowrap',
-                      render: (d) => (
+                      // A day still to come has no bank balance yet.
+                      render: (d) =>
+                        d.date > today ? null : (
                         <div className="inline-flex divide-x divide-x-reverse divide-slate-200 overflow-hidden rounded-lg border border-slate-200 bg-white text-sm">
                           <button
                             type="button"
@@ -440,6 +476,8 @@ export default function CashbookAccountPage() {
             </div>
           </div>
         </Modal>
+
+        <DayTransactions accountId={accountId} day={day} onClose={() => setDay(null)} onChanged={daily.refresh} />
 
         <AccountFormModal
           account={editingAccount && fullAccount ? fullAccount : null}

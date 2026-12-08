@@ -36,7 +36,8 @@ export function useCashMeta() {
 export function useCashTransactions(filters?: CashTransactionFilters) {
   return useSwrHelper(
     useSWR<CashTransactionList>(
-      withQuery(`${BASE}/transactions`, filters as Record<string, never>),
+      // No filters: nothing to ask for yet.
+      filters ? withQuery(`${BASE}/transactions`, filters as Record<string, never>) : null,
       fetcher,
     ),
   );
