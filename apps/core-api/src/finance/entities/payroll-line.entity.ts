@@ -19,6 +19,8 @@ export interface PayrollFacts {
   married: boolean;
   childrenCount: number;
   insured: boolean;
+  /** Seniority and insurance count from here; without one, from `hireDate`. */
+  insuranceStartDate?: string | null;
   insuranceType: string;
   taxExempt: boolean;
   agreementType: string;

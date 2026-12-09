@@ -37,6 +37,11 @@ Payroll, payroll settings, salary history and final settlement
 (`admin/finance/{payroll,payroll-settings,salary-changes,final-settlements}`).
 Independent of payment requests.
 
+Seniority (whole years) counts from the user's insurance start date, or from the
+start of cooperation when there is none, and insurance is charged only from the
+month it starts. Eidi's and severance's months of the year still follow
+`hireDate`, and the final settlement keeps its own dates.
+
 ## Money
 
 Amounts are integers in the currency's minor unit — **rial** for IRR. Toman is a

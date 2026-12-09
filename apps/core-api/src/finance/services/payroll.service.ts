@@ -732,7 +732,8 @@ export class PayrollService extends BaseRepositoryService<PayrollLineEntity> {
       probationEndDate: user.probationEndDate ?? null,
       married: user.married,
       childrenCount: user.childrenCount,
-      insured: user.insured,
+      insured: this.insuredIn(user, period),
+      insuranceStartDate: user.insuranceStartDate ?? null,
       insuranceType: user.insuranceType,
       taxExempt: user.taxExempt,
       agreementType: user.agreementType,
@@ -741,10 +742,25 @@ export class PayrollService extends BaseRepositoryService<PayrollLineEntity> {
     };
   }
 
+  /** Seniority and insurance count from the day insurance starts; without one, from the start of cooperation. */
+  private seniorityStart(user: UserEntity) {
+    return user.insuranceStartDate ?? user.hireDate ?? null;
+  }
+
+  /** Insured, and the insurance has started by the period. */
+  private insuredIn(user: UserEntity, period: number) {
+    if (!user.insured) return false;
+    return (
+      !user.insuranceStartDate ||
+      jalaliPeriod(user.insuranceStartDate) <= period
+    );
+  }
+
   /** Whole years of service at the period, as the calculation counts them. */
   private seniorityYears(user: UserEntity, period: number) {
-    if (!user.hireDate) return 0;
-    const start = jalaliPeriod(user.hireDate);
+    const from = this.seniorityStart(user);
+    if (!from) return 0;
+    const start = jalaliPeriod(from);
     const months =
       (Math.floor(period / 100) - Math.floor(start / 100)) * 12 +
       ((period % 100) - (start % 100));
@@ -1090,13 +1106,16 @@ export class PayrollService extends BaseRepositoryService<PayrollLineEntity> {
     if (user.hireDate) {
       const start = jalaliPeriod(user.hireDate);
       const [sy, sm] = [Math.floor(start / 100), start % 100];
-      seniorityYears = Math.max(
-        Math.floor(((year - sy) * 12 + (month - sm)) / 12),
-        0,
-      );
       monthsInYear = sy === year ? month - sm + 1 : month;
+    }
+    const serviceStart = this.seniorityStart(user);
+    if (serviceStart) {
+      seniorityYears = this.seniorityYears(user, line.period);
     } else {
-      warnings.push('تاریخ شروع همکاری ثبت نشده؛ سنوات صفر حساب شد');
+      warnings.push('تاریخ شروع بیمه یا همکاری ثبت نشده؛ سنوات صفر حساب شد');
+    }
+    if (!this.insuredIn(user, line.period)) {
+      if (user.insured) warnings.push('بیمه از ماه شروع بیمه محاسبه می‌شود');
     }
 
     // A flat salary has no legal basis: the agreed figure (by the days worked)
@@ -1125,7 +1144,7 @@ export class PayrollService extends BaseRepositoryService<PayrollLineEntity> {
       children: user.childrenCount,
       seniorityYears,
       seniorityTable: ctx.seniorityTable,
-      insured: user.insured,
+      insured: this.insuredIn(user, line.period),
       insuranceType: (user.insuranceType === 'board'
         ? 'board'
         : 'worker') as InsuranceType,
