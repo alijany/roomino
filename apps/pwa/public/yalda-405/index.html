@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#161B33">
+<title>فال حافظ · یلدای تسمینو</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Nastaliq+Urdu:wght@700&family=Vazirmatn:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    min-height: 100dvh; background: #161B33; color: #fff; overflow-x: hidden;
+    font-family: Vazirmatn, Tahoma, sans-serif;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 18px; padding: calc(20px + env(safe-area-inset-top)) 22px calc(24px + env(safe-area-inset-bottom));
+  }
+  #snow { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
+  .moon { position: fixed; top: 34px; left: 28px; width: 42px; height: 42px; border-radius: 50%; box-shadow: -10px 6px 0 0 #FBF1E6; transform: rotate(-20deg); z-index: 0; opacity: .9; }
+  .top, .card, button, .brand, .greet { position: relative; z-index: 1; }
+  .top { display: flex; align-items: center; gap: 10px; direction: ltr; margin-bottom: 6px; }
+  .top img { width: 34px; height: auto; }
+  .top span { font-size: 17px; font-weight: 700; letter-spacing: .3px; }
+  .card {
+    width: 100%; max-width: 360px; background: #FBF3E3; color: #1F1B3D;
+    border-radius: 22px; padding: 34px 24px 30px; text-align: center;
+    box-shadow: 0 0 0 3px #F9A72C;
+  }
+  .deco { position: absolute; pointer-events: none; }
+  .pom { width: 52px; top: -22px; right: -14px; transform: rotate(12deg); }
+  .wm { width: 66px; bottom: -16px; left: -12px; transform: rotate(-10deg); }
+  .seeds { width: 34px; bottom: 12px; right: 14px; opacity: .85; }
+  .beyt { margin: 0; font-family: 'Noto Nastaliq Urdu', Vazirmatn, serif; font-size: 19px; line-height: 2.6; }
+  .beyt span { display: block; }
+  .rule { width: 36px; height: 2px; background: #F9A72C; border: 0; margin: 16px auto; }
+  .tafsir { margin: 0; font-size: 15px; line-height: 2; color: #4A4560; }
+  .card.show { animation: in .45s ease-out; }
+  @keyframes in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  .row { position: relative; z-index: 1; width: 100%; max-width: 360px; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; }
+  button {
+    font-family: inherit; font-size: 13px; font-weight: 700; color: rgba(255,255,255,.75); white-space: nowrap; flex-shrink: 0; line-height: 1.6;
+    background: none; border: 0; padding: 10px 4px; min-height: 44px; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 6px;
+  }
+  button:active { color: #fff; }
+  .greet { position: relative; z-index: 1; max-width: 340px; margin: -10px 0 6px; text-align: center; font-size: 13px; line-height: 2; color: rgba(255,255,255,.75); }
+  .brand { color: rgba(255,255,255,.55); font-size: 12px; }
+  @media (prefers-reduced-motion: reduce) { .card.show { animation: none; } }
+</style>
+</head>
+<body>
+  <canvas id="snow" aria-hidden="true"></canvas>
+  <div class="moon" aria-hidden="true"></div>
+  <header class="top"><img src="data:image/png;base64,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" alt="لوگوی تسمینو"><span>Tesmino</span></header>
+  <p class="greet">مجموعه تسمینو شب یلدا را به شما تبریک می‌گوید<br>و برایتان سالی گرم و روشن آرزو می‌کند.</p>
+  <article class="card" id="card" aria-live="polite">
+    <svg class="deco pom" viewBox="0 0 60 60" aria-hidden="true"><path d="M24 12 L26 4 L30 9 L34 4 L36 12 Z" fill="#9C1730"/><circle cx="30" cy="34" r="22" fill="#E01E3C"/><path d="M16 26 Q20 18 28 16" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round" opacity=".45"/></svg><svg class="deco wm" viewBox="0 0 70 40" aria-hidden="true"><path d="M2 4 A33 33 0 0 0 68 4 Z" fill="#2F8F5B"/><path d="M7 4 A28 28 0 0 0 63 4 Z" fill="#E8F3DC"/><path d="M11 4 A24 24 0 0 0 59 4 Z" fill="#F22245"/><ellipse cx="24" cy="12" rx="1.6" ry="3" fill="#1F1B3D"/><ellipse cx="35" cy="20" rx="1.6" ry="3" fill="#1F1B3D"/><ellipse cx="46" cy="12" rx="1.6" ry="3" fill="#1F1B3D"/></svg><svg class="deco seeds" viewBox="0 0 40 20" aria-hidden="true"><circle cx="6" cy="10" r="4" fill="#E01E3C"/><circle cx="17" cy="6" r="3.5" fill="#E01E3C"/><circle cx="27" cy="12" r="4" fill="#E01E3C"/><circle cx="36" cy="7" r="3" fill="#E01E3C"/></svg>
+    <p class="beyt" id="beyt"></p>
+    <hr class="rule">
+    <p class="tafsir" id="tafsir"></p>
+  </article>
+  <div class="row"><span class="brand">یلدا ۱۴۰۵ · خانواده تسمینو</span><button id="again" type="button"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg><span>یه فال دیگه</span></button></div>
+<script>
+const FAL = [
+  ["روز هجران و شب فرقت یار آخر شد", "زدم این فال و گذشت اختر و کار آخر شد", "روزهای سخت پشت سر است. گرهی که مدتی ذهنت را درگیر کرده، به‌زودی باز می‌شود."],
+  ["یوسف گم‌گشته بازآید به کنعان غم مخور", "کلبه احزان شود روزی گلستان غم مخور", "چیزی که فکر می‌کنی از دست رفته، برمی‌گردد. صبور باش؛ این دوره گذراست."],
+  ["مژده ای دل که مسیحا نفسی می‌آید", "که ز انفاس خوشش بوی کسی می‌آید", "خبر خوبی در راه است. ممکن است آدمی تازه وارد زندگی‌ات شود که حال دلت را بهتر کند."],
+  ["صبح است ساقیا قدحی پرشراب کن", "دور فلک درنگ ندارد شتاب کن", "فرصت را دریاب. کاری را که مدت‌هاست عقب انداخته‌ای، همین روزها شروع کن."],
+  ["بیا که قصر امل سخت سست‌بنیاد است", "بیار باده که بنیاد عمر بر باد است", "به آرزوهای دور زیادی دل نبند؛ از امروز و آدم‌هایی که کنارت هستند لذت ببر."],
+  ["دوش دیدم که ملایک در میخانه زدند", "گل آدم بسرشتند و به پیمانه زدند", "در تو استعدادی هست که هنوز کامل دیده نشده. وقتش رسیده نشانش بدهی."],
+  ["رواق منظر چشم من آشیانه توست", "کرم نما و فرود آ که خانه خانه توست", "جایی که هستی، خانه توست. کنار آدم‌هایی هستی که قدرت را می‌دانند."],
+  ["ساقیا برخیز و درده جام را", "خاک بر سر کن غم ایام را", "غصه دیروز را کنار بگذار. امشب شب شادی است و سال تازه با حال خوب شروع می‌شود."],
+  ["دل می‌رود ز دستم صاحب‌دلان خدا را", "دردا که راز پنهان خواهد شد آشکارا", "حرفی را که مدتی در دلت مانده، بزن. صداقت، گره کار را باز می‌کند."],
+  ["رسید مژده که آمد بهار و سبزه دمید", "وظیفه گر برسد مصرفش گل است و نبید", "دوره رشد و تازگی در راه است. نتیجه زحمت‌هایت را به‌زودی می‌بینی."],
+  ["بر سر آنم که گر ز دست برآید", "دست به کاری زنم که غصه سرآید", "همت کن. قدمی که برمی‌داری، پایان یک دلنگرانی قدیمی است."],
+  ["ای پادشه خوبان داد از غم تنهایی", "دل بی تو به جان آمد وقت است که بازآیی", "دلت برای کسی تنگ شده؛ خبرش کن. دیدارهای خوب نزدیک است."],
+  ["الا یا ایها الساقی ادر کأسا و ناولها", "که عشق آسان نمود اول ولی افتاد مشکل‌ها", "کاری که شروع کرده‌ای سخت‌تر از انتظارت شده، ولی ادامه بده؛ سختی اول راه است و آخرش شیرین می‌شود."],
+  ["صلاح کار کجا و من خراب کجا", "ببین تفاوت ره کز کجاست تا به کجا", "راهت را با معیار دیگران نسنج. مسیر خودت را برو؛ همان برای تو درست است."],
+  ["اگر آن ترک شیرازی به دست آرد دل ما را", "به خال هندویش بخشم سمرقند و بخارا را", "برای چیزی که واقعاً دوستش داری، دست‌ودل‌باز باش. امسال سخاوتت به خودت برمی‌گردد."],
+  ["صبا به لطف بگو آن غزال رعنا را", "که سر به کوه و بیابان تو داده‌ای ما را", "حرف دلت را با مهربانی بزن. یک پیام ساده می‌تواند دوری‌ها را کم کند."],
+  ["رونق عهد شباب است دگر بستان را", "می‌رسد مژده گل بلبل خوش‌الحان را", "دوباره جوان و پرانرژی می‌شوی. فصل تازه‌ای از شور و شوق در راه است."],
+  ["ساقی به نور باده برافروز جام ما", "مطرب بگو که کار جهان شد به کام ما", "کارها به کام توست. از این حال خوب لذت ببر و شادی‌ات را با دیگران قسمت کن."],
+  ["ای فروغ ماه حسن از روی رخشان شما", "آب روی خوبی از چاه زنخدان شما", "نوری در تو هست که دیگران می‌بینند. به خودت بیشتر باور داشته باش."],
+  ["سحر بلبل حکایت با صبا کرد", "که عشق روی گل با ما چه‌ها کرد", "عشق و علاقه به کاری، تو را متحول می‌کند. دنبال چیزی برو که دلت برایش می‌تپد."],
+  ["دوش وقت سحر از غصه نجاتم دادند", "واندر آن ظلمت شب آب حیاتم دادند", "درست مثل شب یلدا، بعد از تاریکی روشنی می‌رسد. گشایشی نزدیک است."],
+  ["گفتم غم تو دارم گفتا غمت سرآید", "گفتم که ماه من شو گفتا اگر برآید", "غصه‌ات تمام می‌شود و خواسته‌ات، اگر صبور باشی، برآورده می‌شود."],
+  ["حال دل با تو گفتنم هوس است", "خبر دل شنفتنم هوس است", "وقت یک گفت‌وگوی دلی است. با کسی که دوستش داری بیشتر حرف بزن و بیشتر بشنو."],
+  ["مرا عهدیست با جانان که تا جان در بدن دارم", "هواداران کویش را چو جان خویشتن دارم", "وفاداری‌ات دیده می‌شود. آدم‌هایی که کنارشان ایستاده‌ای، کنارت می‌ایستند."],
+  ["سال‌ها دل طلب جام جم از ما می‌کرد", "وان چه خود داشت ز بیگانه تمنا می‌کرد", "چیزی که دنبالش می‌گردی، از قبل در خودت هست. به توانایی‌هایت نگاه کن."],
+  ["در ازل پرتو حسنت ز تجلی دم زد", "عشق پیدا شد و آتش به همه عالم زد", "شور و اشتیاقت مسری است. انرژی‌ات می‌تواند جمعی را به حرکت دربیاورد."],
+  ["دوش در حلقه ما قصه گیسوی تو بود", "تا دل شب سخن از سلسله موی تو بود", "شب‌نشینی‌ها و قصه‌های جمع، حال دلت را خوب می‌کند. امشب را با دوستانت قدر بدان."],
+  ["ای که بر مه کشی از عنبر سارا چوگان", "مضطرب حال مگردان من سرگردان را", "آرامش را به زندگی‌ات برگردان. نگرانی‌های کوچک را رها کن."],
+  ["زلف آشفته و خوی کرده و خندان لب و مست", "پیرهن چاک و غزلخوان و صراحی در دست", "شادی بی‌حساب در راه است. لحظه‌های خوش پیش رو را از دست نده."],
+  ["بنفشه دوش به گل گفت و خوش نشانی داد", "که تاب من به جهان طره فلانی داد", "زیبایی‌های کوچک اطرافت را ببین. حال خوب از همین جزئیات ساخته می‌شود."],
+  ["بیا تا گل برافشانیم و می در ساغر اندازیم", "فلک را سقف بشکافیم و طرحی نو دراندازیم", "وقت یک شروع تازه است. طرحی نو دربینداز؛ جسارتت جواب می‌دهد."],
+  ["درخت دوستی بنشان که کام دل به بار آرد", "نهال دشمنی برکن که رنج بی‌شمار آرد", "دوستی‌ها را پررنگ‌تر کن و کدورت‌ها را کنار بگذار. امسال سال رابطه‌های خوب است."],
+  ["هر آن که جانب اهل وفا نگه دارد", "خداش در همه حال از بلا نگه دارد", "خوبی‌ای که به آدم‌های باوفا می‌کنی، مثل سپری از تو محافظت می‌کند."],
+  ["دلا بسوز که سوز تو کارها بکند", "نیاز نیم‌شبی دفع صد بلا بکند", "دعا و نیت خالصانه‌ات اثر دارد. امشب یک آرزوی خوب کن."],
+  ["آنان که خاک را به نظر کیمیا کنند", "آیا بود که گوشه چشمی به ما کنند", "کسی هست که می‌تواند کارت را متحول کند. از کمک خواستن نترس."],
+  ["ستاره‌ای بدرخشید و ماه مجلس شد", "دل رمیده ما را انیس و مونس شد", "آدمی تازه وارد جمعت می‌شود که حال دلت را خوب می‌کند. شاید هم آن ستاره خودت باشی."],
+  ["نفس باد صبا مشک فشان خواهد شد", "عالم پیر دگرباره جوان خواهد شد", "تازگی در راه است. هر چیزی که کهنه و خسته به نظر می‌رسد، جان دوباره می‌گیرد."],
+  ["گل در بر و می در کف و معشوق به کام است", "سلطان جهانم به چنین روز غلام است", "همه‌چیز برای یک حال خوب فراهم است. قدر لحظه را بدان."],
+  ["خوشا شیراز و وضع بی‌مثالش", "خداوندا نگه دار از زوالش", "خانه و جمعی که در آن آرامش داری، نعمت است. از آن مراقبت کن."],
+  ["دوستان وقت گل آن به که به عشرت کوشیم", "سخن اهل دل است این و به جان بنیوشیم", "فرصت‌های شاد را عقب نینداز. همین حالا وقت لذت بردن است."],
+  ["بیا که ترک فلک خوان روزه غارت کرد", "هلال عید به دور قدح اشارت کرد", "دوره سختی تمام می‌شود و جشن از راه می‌رسد."],
+  ["مزرع سبز فلک دیدم و داس مه نو", "یادم از کشته خویش آمد و هنگام درو", "هر چه کاشته‌ای، به‌زودی برداشت می‌کنی. زحمت‌هایت بی‌نتیجه نمی‌ماند."],
+  ["عیب رندان مکن ای زاهد پاکیزه‌سرشت", "که گناه دگران بر تو نخواهند نوشت", "با دیگران مهربان‌تر قضاوت کن؛ آرامش خودت بیشتر می‌شود."],
+  ["ای نسیم سحر آرامگه یار کجاست", "منزل آن مه عاشق‌کش عیار کجاست", "دنبال چیزی هستی که ارزشش را دارد. جست‌وجو را ادامه بده؛ نشانه‌ها نزدیک‌اند."],
+  ["به ملازمان سلطان که رساند این دعا را", "که به شکر پادشاهی ز نظر مران گدا را", "در اوج موفقیت، آدم‌های کنارت را فراموش نکن. فروتنی‌ات تو را بزرگ‌تر می‌کند."],
+  ["کنون که می‌دمد از بوستان نسیم بهشت", "من و شراب فرح‌بخش و یار حورسرشت", "روزهای دلنشینی پیش روست. با آدم‌های خوب، بهترین لحظه‌ها را می‌سازی."],
+  ["حسنت به اتفاق ملاحت جهان گرفت", "آری به اتفاق جهان می‌توان گرفت", "کار تیمی معجزه می‌کند. با همراهی دیگران، به هدف‌های بزرگ‌تری می‌رسی."],
+  ["جز آستان توام در جهان پناهی نیست", "سر مرا به جز این در حواله‌گاهی نیست", "جایی که به آن تعلق داری را قدر بدان؛ همان‌جا قوی‌ترین نسخه خودت هستی."],
+  ["خوش است خلوت اگر یار یار من باشد", "نه من بسوزم و او شمع انجمن باشد", "رابطه‌ای که دو طرفه باشد، ماندگار است. به کسانی دل ببند که به تو دل بسته‌اند."],
+  ["گر می‌فروش حاجت رندان روا کند", "ایزد گنه ببخشد و دفع بلا کند", "کمک کردن به دیگران، گره کار خودت را هم باز می‌کند."],
+  ["نصیحتی کنمت بشنو و بهانه مگیر", "هر آن چه ناصح مشفق بگویدت بپذیر", "به حرف کسی که دلسوز توست گوش بده. یک توصیه ساده مسیرت را بهتر می‌کند."],
+  ["هزار جهد بکردم که یار من باشی", "مرادبخش دل بی‌قرار من باشی", "تلاش‌هایت برای چیزی که می‌خواهی دیده شده. نتیجه‌اش نزدیک است."],
+  ["زان یار دلنوازم شکریست با شکایت", "گر نکته‌دان عشقی بشنو تو این حکایت", "گلایه‌های کوچک را با محبت بگو. رابطه‌ها با گفت‌وگو عمیق‌تر می‌شوند."],
+  ["من که باشم که بر آن خاطر عاطر گذرم", "لطف‌ها می‌کنی ای خاک درت تاج سرم", "محبتی بیش از انتظارت دریافت می‌کنی. قدردانی کن و آن را ادامه بده."],
+  ["دوش با من گفت پنهان کاردانی تیزهوش", "وز شما پنهان نشاید کرد سر می‌فروش", "رازی که می‌دانی می‌تواند به دیگران کمک کند. دانشت را با بقیه قسمت کن."],
+  ["روزگاریست که سودای بتان دین من است", "غم این کار نشاط دل غمگین من است", "کاری که عاشقش هستی، حتی سختی‌هایش هم برایت شیرین است. ادامه بده."],
+  ["مرحبا ای پیک مشتاقان بده پیغام دوست", "تا کنم جان از سر رغبت فدای نام دوست", "منتظر پیام خوبی بودی؟ به‌زودی می‌رسد."],
+  ["بلبلی برگ گلی خوش‌رنگ در منقار داشت", "واندر آن برگ و نوا خوش ناله‌های زار داشت", "حتی با داشتن همه‌چیز، گاهی دل آدم چیز بیشتری می‌خواهد. با خودت مهربان باش."],
+  ["ای دل آن دم که خراب از می گلگون باشی", "بی زر و گنج به صد حشمت قارون باشی", "ثروت واقعی، حال خوب است. امسال بیشتر از قبل از زندگی لذت می‌بری."],
+  ["تو همچو صبحی و من شمع خلوت سحرم", "تبسمی کن و جان بین که چون همی‌سپرم", "یک لبخند ساده می‌تواند روز کسی را بسازد. لبخندت را دریغ نکن."],
+  ["گفتم کی‌ام دهان و لبت کامران کنند", "گفتا به چشم هر چه تو گویی چنان کنند", "خواسته‌ات شنیده شده و پاسخ مثبت در راه است."],
+  ["به جان پیر خرابات و حق صحبت او", "که نیست در سر من جز هوای خدمت او", "از کسی که از او یاد گرفته‌ای قدردانی کن. استادهای زندگی‌ات را فراموش نکن."],
+  ["چو بشنوی سخن اهل دل مگو که خطاست", "سخن‌شناس نه‌ای جان من خطا این جاست", "قبل از قضاوت، بیشتر گوش بده. فهمیدن، درهای تازه‌ای باز می‌کند."],
+  ["مدامم مست می‌دارد نسیم جعد گیسویت", "خرابم می‌کند هر دم فریب چشم جادویت", "شیفته چیزی شده‌ای که ارزشش را دارد. با تمام وجود دنبالش برو."],
+  ["شراب بی‌غش و ساقی خوش دو دام رهند", "که زیرکان جهان از کمندشان نرهند", "حواست به وسوسه‌های شیرین ولی بی‌حاصل باشد. تمرکزت را نگه دار."],
+  ["ای قصه بهشت ز کویت حکایتی", "شرح جمال حور ز رویت روایتی", "جایی که هستی، تکه‌ای از بهشت است. قدر آدم‌ها و لحظه‌هایش را بدان."],
+  ["نوبهار است در آن کوش که خوشدل باشی", "که بسی گل بدمد باز و تو در گل باشی", "فرصت شاد بودن را از دست نده. زندگی کوتاه است و امروز بهترین روز است."],
+  ["دانی که چیست دولت دیدار یار دیدن", "در کوی او گدایی بر خسروی گزیدن", "کنار آدم‌هایی که دوستشان داری بودن، از هر موفقیتی ارزشمندتر است."],
+  ["ز کوی یار می‌آید نسیم باد نوروزی", "از این باد ار مدد خواهی چراغ دل برافروزی", "نسیم تازه‌ای در راه است. از آن کمک بگیر و چراغ امیدت را روشن کن."],
+  ["سحرگاهان که مخمور شبانه", "گرفتم باده با چنگ و چغانه", "روزت را با شادی شروع کن. صبح‌های خوب، روزهای خوب می‌سازند."],
+  ["سحرم دولت بیدار به بالین آمد", "گفت برخیز که آن خسرو شیرین آمد", "بخت به سراغت می‌آید. بیدار باش و فرصت را از دست نده."],
+  ["ساقی بیا که یار ز رخ پرده برگرفت", "کار چراغ خلوتیان باز درگرفت", "حقیقتی برایت روشن می‌شود و کاری که متوقف مانده بود، دوباره راه می‌افتد."],
+  ["خیز تا خرقه صوفی به خرابات بریم", "شطح و طامات به بازار خرافات بریم", "ظاهرسازی را کنار بگذار و خودت باش. صداقتت بهترین معرف توست."],
+  ["دمی با غم به سر بردن جهان یک‌سر نمی‌ارزد", "به می بفروش دلق ما کز این بهتر نمی‌ارزد", "غصه خوردن ارزشش را ندارد. سبک‌بال‌تر زندگی کن."],
+  ["خوشتر ز عیش و صحبت و باغ و بهار چیست", "ساقی کجاست گو سبب انتظار چیست", "همه‌چیز برای شادی آماده است؛ منتظر چه هستی؟ قدم اول را بردار."],
+  ["جان بی جمال جانان میل جهان ندارد", "هر کس که این ندارد حقا که آن ندارد", "بدون عشق و انگیزه، هیچ کاری لذت ندارد. چیزی را پیدا کن که شوقت را زنده کند."],
+  ["صبا وقت سحر بویی ز زلف یار می‌آورد", "دل شوریده ما را به بو در کار می‌آورد", "نشانه‌ای کوچک دوباره به تو انگیزه می‌دهد. چشم‌هایت را باز نگه دار."],
+  ["عشقبازی و جوانی و شراب لعل‌فام", "مجلس انس و حریف همدم و شرب مدام", "جمع‌های صمیمی و دوستان همدل، بهترین سرمایه‌ات هستند."],
+  ["مطرب عشق عجب ساز و نوایی دارد", "نقش هر نغمه که زد راه به جایی دارد", "هر اتفاقی که برایت می‌افتد، تو را به جایی می‌برد. به مسیر اعتماد کن."],
+  ["فاش می‌گویم و از گفته خود دلشادم", "بنده عشقم و از هر دو جهان آزادم", "حرفت را بی‌پرده و صادقانه بزن. آزادی در صداقت است."],
+  ["گر چه افتاد ز زلفش گرهی در کارم", "همچنان چشم گشاد از کرمش می‌دارم", "اگر گرهی در کارت افتاده، امیدت را از دست نده؛ گشایش نزدیک است."],
+  ["در دیر مغان آمد یارم قدحی در دست", "مست از می و میخواران از نرگس مستش مست", "حضورت به جمع شور و حال می‌دهد. انرژی‌ات را از دیگران دریغ نکن."],
+  ["دست از طلب ندارم تا کام من برآید", "یا تن رسد به جانان یا جان ز تن برآید", "پشتکارت ستودنی است. تا رسیدن به هدفت، دست نکش."],
+  ["بیا که رایت منصور پادشاه رسید", "نوید فتح و بشارت به مهر و ماه رسید", "خبر پیروزی در راه است. امسال سال موفقیت‌های تو است."],
+  ["دوش از مسجد سوی میخانه آمد پیر ما", "چیست یاران طریقت بعد از این تدبیر ما", "گاهی تغییر مسیر لازم است. از عوض کردن روشت نترس."],
+  ["گر بود عمر به میخانه رسم بار دگر", "بجز از خدمت رندان نکنم کار دگر", "به کاری که دوستش داری برگرد. فرصت دوباره‌ای در راه است."],
+  ["زاهد خلوت‌نشین دوش به میخانه شد", "از سر پیمان برفت با سر پیمانه شد", "آدم‌ها عوض می‌شوند. به خودت اجازه بده نسخه شادتری از خودت باشی."],
+  ["بوی خوش تو هر که ز باد صبا شنید", "از یار آشنا سخن آشنا شنید", "خبری از یک دوست قدیمی می‌رسد که دلت را شاد می‌کند."],
+  ["ای همه شکل تو مطبوع و همه جای تو خوش", "دلم از عشوه شیرین شکرخای تو خوش", "زندگی‌ات پر از چیزهای دلنشین است. امشب فقط به خوبی‌ها فکر کن."],
+  ["تا سر زلف تو در دست نسیم افتادست", "دل سودازده از غصه دو نیم افتادست", "نگرانی‌هایت بیشتر از واقعیت است. نفس عمیقی بکش؛ همه‌چیز درست می‌شود."],
+  ["گلعذاری ز گلستان جهان ما را بس", "زین چمن سایه آن سرو روان ما را بس", "قناعت، آرامش می‌آورد. چیزهای خوبی که داری کافی و ارزشمندند."],
+  ["دلم جز مهر مه‌رویان طریقی بر نمی‌گیرد", "ز هر در می‌دهم پندش ولیکن در نمی‌گیرد", "دلت راه خودش را می‌رود. گاهی به ندای دلت بیشتر از منطق اعتماد کن."],
+  ["اگر روم ز پی‌اش فتنه‌ها برانگیزد", "ور از طلب بنشینم به کینه برخیزد", "بین عجله و رها کردن، راه میانه را پیدا کن. صبر، کلید کار است."],
+  ["ما را ز خیال تو چه پروای شراب است", "خم گو سر خود گیر که خمخانه خراب است", "وقتی هدف روشنی داری، چیزهای فرعی حواست را پرت نمی‌کنند."],
+  ["روشنی طلعت تو ماه ندارد", "پیش تو گل رونق گیاه ندارد", "درخشش تو بی‌نظیر است. خودت را با کسی مقایسه نکن."],
+  ["مژده وصل تو کو کز سر جان برخیزم", "طایر قدسم و از دام جهان برخیزم", "خبر رسیدن به آرزویت نزدیک است. خودت را برای پرواز آماده کن."],
+  ["شاه شمشادقدان خسرو شیرین‌دهنان", "که به مژگان شکند قلب همه صف‌شکنان", "جذابیت و نفوذ کلامت زیاد است. از آن برای کارهای خوب استفاده کن."],
+  ["یا رب آن نوگل خندان که سپردی به منش", "می‌سپارم به تو از چشم حسود چمنش", "از نعمت‌هایی که داری مراقبت کن و برای حفظشان شکرگزار باش."],
+  ["صوفی بیا که آینه صافیست جام را", "تا بنگری صفای می لعل فام را", "دلت را صاف کن تا زیبایی‌های اطرافت را بهتر ببینی."],
+  ["خوش خبر باشی ای نسیم شمال", "که به ما می‌رسد زمان وصال", "زمان رسیدن نزدیک است. خبرهای خوب از راه می‌رسند."],
+  ["می‌دمد صبح و کله بست سحاب", "الصبوح الصبوح یا اصحاب", "صبح تازه‌ای در راه است. با دوستانت به استقبالش برو."],
+  ["در همه دیر مغان نیست چو من شیدایی", "خرقه جایی گرو باده و دفتر جایی", "شور و شیدایی‌ات تو را خاص می‌کند. ذوقت را از دست نده."],
+  ["ای صبا نکهتی از خاک ره یار بیار", "ببر اندوه دل و مژده دلدار بیار", "اندوهت می‌رود و جایش را مژده‌ای شیرین می‌گیرد."],
+  ["بازآی ساقیا که هواخواه خدمتم", "مشتاق بندگی و دعاگوی دولتم", "کسی که منتظرش هستی برمی‌گردد. در را باز نگه دار."]
+];
+const card = document.getElementById('card');
+const beyt = document.getElementById('beyt');
+let last = -1;
+function show() {
+  let i;
+  do { i = Math.floor(Math.random() * FAL.length); } while (i === last);
+  last = i;
+  const [m1, m2, t] = FAL[i];
+  beyt.replaceChildren(...[m1, m2].map(m => { const s = document.createElement('span'); s.textContent = m; return s; }));
+  document.getElementById('tafsir').textContent = t;
+  card.classList.remove('show'); void card.offsetWidth; card.classList.add('show');
+}
+document.getElementById('again').addEventListener('click', show);
+
+
+show();
+
+(function snow() {
+  const c = document.getElementById('snow'), x = c.getContext('2d');
+  const still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let w, h, flakes = [];
+  function size() {
+    const d = Math.min(window.devicePixelRatio || 1, 2);
+    w = innerWidth; h = innerHeight; c.width = w * d; c.height = h * d; x.setTransform(d, 0, 0, d, 0, 0);
+    const n = Math.round(w * h / 9000);
+    flakes = Array.from({length: n}, () => ({ x: Math.random() * w, y: Math.random() * h, r: .8 + Math.random() * 2.2, s: .3 + Math.random() * .9, o: Math.random() * Math.PI * 2 }));
+  }
+  function draw() {
+    x.clearRect(0, 0, w, h); x.fillStyle = 'rgba(255,255,255,.8)';
+    for (const f of flakes) {
+      x.beginPath(); x.arc(f.x, f.y, f.r, 0, Math.PI * 2); x.fill();
+      if (!still) { f.y += f.s; f.o += .01; f.x += Math.sin(f.o) * .3; if (f.y > h + 4) { f.y = -4; f.x = Math.random() * w; } }
+    }
+    if (!still) requestAnimationFrame(draw);
+  }
+  addEventListener('resize', size); size(); draw();
+})();
+</script>
+</body>
+</html>
