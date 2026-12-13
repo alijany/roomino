@@ -8,7 +8,7 @@ import {
 } from '@nestjs/common';
 import { dateToJalali } from '../../attendance/utils/attendance-time.util';
 import { UserEntity } from '../../user/user.entity';
-import { CashKind } from '../cashbook.constants';
+import { CashKind, CashKindLabels } from '../cashbook.constants';
 import {
   CreateCashTransactionDto,
   ListCashTransactionsDto,
@@ -16,6 +16,11 @@ import {
 import { CashAccountEntity } from '../entities/cash-account.entity';
 import { CashCategoryEntity } from '../entities/cash-category.entity';
 import { CashCounterpartyEntity } from '../entities/cash-counterparty.entity';
+import {
+  MovementLineRow,
+  MovementRow,
+  movementsWorkbook,
+} from '../utils/cashbook-export.util';
 import { normalizeName, pickNamesake } from '../utils/cashbook-name.util';
 import { CashTagEntity } from '../entities/cash-tag.entity';
 import { CashReconciliationEntity } from '../entities/cash-reconciliation.entity';
@@ -63,10 +68,26 @@ export function toTransactionView(t: CashTransactionEntity) {
     createdBy: t.createdBy
       ? { id: t.createdBy.id, name: t.createdBy.name }
       : null,
+    review: reviewView(t),
     voided: t.voided,
     voidReason: t.voidReason ?? null,
     created_at: t.created_at,
   };
+}
+
+/** The check mark on a transaction or one of its lines, with who put it. */
+function reviewView(row: {
+  review?: 'checked' | 'mismatch';
+  reviewedBy?: UserEntity;
+  reviewedAt?: Date;
+}) {
+  return row.review
+    ? {
+        status: row.review,
+        by: row.reviewedBy?.name ?? null,
+        at: row.reviewedAt ?? null,
+      }
+    : null;
 }
 
 const POPULATE = [
@@ -77,6 +98,7 @@ const POPULATE = [
   'tags',
   'paymentRequest',
   'createdBy',
+  'reviewedBy',
 ] as const;
 
 @Injectable()
@@ -313,7 +335,7 @@ export class CashbookTransactionService {
     const rows = await this.em.find(
       CashTransactionLineEntity,
       { transaction: id },
-      { orderBy: { id: 'ASC' } },
+      { orderBy: { id: 'ASC' }, populate: ['reviewedBy'] },
     );
     return {
       items: rows.map((l) => ({
@@ -324,8 +346,146 @@ export class CashbookTransactionService {
         note: l.note ?? null,
         operator: l.operator ?? null,
         createdAt: l.sourceCreatedAt ?? null,
+        review: reviewView(l),
       })),
     };
+  }
+
+  /** What came into and went out of one account in a range, as a workbook. */
+  async exportMovements(
+    accountId: number,
+    range: { from: string; to: string; side?: 'in' | 'out' },
+    canSeeUnofficial: boolean,
+  ) {
+    const account = await this.em.findOne(CashAccountEntity, { id: accountId });
+    if (!account || (!account.official && !canSeeUnofficial)) {
+      throw new NotFoundException('حساب یافت نشد');
+    }
+    const txs = await this.em.find(
+      CashTransactionEntity,
+      {
+        voided: false,
+        date: { $gte: range.from, $lte: range.to },
+        $or: [{ account: accountId }, { toAccount: accountId }],
+        ...(canSeeUnofficial ? {} : { official: true }),
+      },
+      {
+        populate: POPULATE as never,
+        orderBy: { date: 'ASC', id: 'ASC' },
+      },
+    );
+
+    const review = (row: {
+      review?: 'checked' | 'mismatch';
+      reviewedBy?: UserEntity;
+    }) => ({
+      review:
+        row.review === 'checked'
+          ? 'مطابقت دارد'
+          : row.review === 'mismatch'
+          ? 'مغایرت دارد'
+          : '',
+      reviewedBy: row.reviewedBy?.name ?? '',
+    });
+
+    const rows: (MovementRow & { id: number; batch: boolean })[] = [];
+    for (const tx of txs) {
+      const side: 'in' | 'out' =
+        tx.kind === CashKind.IN ||
+        (tx.kind === CashKind.TRANSFER && tx.toAccount?.id === accountId)
+          ? 'in'
+          : 'out';
+      if (range.side && range.side !== side) continue;
+      rows.push({
+        id: tx.id,
+        batch: !!tx.importKey?.startsWith('tasmino:'),
+        date: tx.date,
+        side,
+        kind: CashKindLabels[tx.kind],
+        title:
+          tx.kind === CashKind.TRANSFER
+            ? `${tx.account.name} ← ${tx.toAccount?.name ?? ''}`
+            : tx.category?.name ?? '',
+        who: tx.counterparty?.name ?? tx.payeeName ?? '',
+        description: tx.description ?? '',
+        reference: tx.reference ?? '',
+        amount: Number(tx.amount),
+        official: tx.official,
+        ...review(tx),
+      });
+    }
+
+    const batches = rows.filter((r) => r.batch);
+    const lineRows: MovementLineRow[] = [];
+    if (batches.length) {
+      const byTx = new Map(batches.map((r) => [r.id, r]));
+      const lines = await this.em.find(
+        CashTransactionLineEntity,
+        { transaction: { $in: [...byTx.keys()] } },
+        { populate: ['reviewedBy'], orderBy: { id: 'ASC' } },
+      );
+      for (const l of lines) {
+        const parent = byTx.get(l.transaction.id);
+        if (!parent) continue;
+        lineRows.push({
+          date: parent.date,
+          side: parent.side,
+          title: parent.title,
+          payee: l.payee ?? '',
+          note: l.note ?? '',
+          amount: Number(l.amount),
+          ...review(l),
+        });
+      }
+    }
+
+    return movementsWorkbook(account.name, rows, lineRows);
+  }
+
+  /** Marks a transaction as matched, as not matching, or clears the mark. */
+  async review(
+    id: number,
+    status: 'checked' | 'mismatch' | null,
+    user: UserEntity,
+    canSeeUnofficial: boolean,
+  ) {
+    const tx = await this.em.findOne(CashTransactionEntity, { id });
+    if (!tx || (!tx.official && !canSeeUnofficial)) {
+      throw new NotFoundException('تراکنش یافت نشد');
+    }
+    this.mark(tx, status, user);
+    await this.em.flush();
+    return { review: reviewView(tx) };
+  }
+
+  /** The same for one payment inside a batch. */
+  async reviewLine(
+    id: number,
+    status: 'checked' | 'mismatch' | null,
+    user: UserEntity,
+    canSeeUnofficial: boolean,
+  ) {
+    const line = await this.em.findOne(
+      CashTransactionLineEntity,
+      { id },
+      { populate: ['transaction'] },
+    );
+    if (!line || (!line.transaction.official && !canSeeUnofficial)) {
+      throw new NotFoundException('ردیف یافت نشد');
+    }
+    this.mark(line, status, user);
+    await this.em.flush();
+    return { review: reviewView(line) };
+  }
+
+  private mark(
+    row: CashTransactionEntity | CashTransactionLineEntity,
+    status: 'checked' | 'mismatch' | null,
+    user: UserEntity,
+  ) {
+    row.review = status ?? undefined;
+    row.reviewedBy = status ? user : undefined;
+    row.reviewedAt = status ? new Date() : undefined;
   }
 
   /** Balance of every account today: opening balance plus everything that moved. */

@@ -6,6 +6,7 @@ import {
   Unique,
   types,
 } from '@mikro-orm/core';
+import { UserEntity } from '../../user/user.entity';
 import { BaseEntity } from '../../libs/orm/orm.entity.base';
 import { CashTransactionEntity } from './cash-transaction.entity';
 
@@ -43,4 +44,17 @@ export class CashTransactionLineEntity extends BaseEntity {
   /** When the panel created it, as written there (`1405-09-09 10:11:04`). */
   @Property({ nullable: true })
   sourceCreatedAt?: string;
+
+  /**
+   * A finance person's check against the bank or the source: ticked as
+   * matching, or flagged as not. Empty until someone looks.
+   */
+  @Property({ nullable: true, length: 10 })
+  review?: 'checked' | 'mismatch';
+
+  @ManyToOne(() => UserEntity, { nullable: true })
+  reviewedBy?: UserEntity;
+
+  @Property({ type: 'timestamp', nullable: true })
+  reviewedAt?: Date;
 }

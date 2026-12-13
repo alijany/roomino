@@ -12,6 +12,7 @@ import {
   IconArrowRight,
   IconBuildingBank,
   IconCheck,
+  IconFileSpreadsheet,
   IconPencil,
   IconChevronLeft,
   IconChevronRight,
@@ -32,6 +33,7 @@ import {
   useRemoveCashReconciliation,
 } from '../../cashbook.api';
 import { AccountActions } from '../../cashbook.component.account-actions';
+import { downloadFile } from '../../../financial/financial.util';
 import { DayTransactions, DaySide } from '../../cashbook.component.day-transactions';
 import { DifferenceBadge } from '../../cashbook.component.difference';
 import { AccountFormModal } from '../../cashbook.component.account-form';
@@ -106,6 +108,7 @@ export default function CashbookAccountPage() {
   const [feeAmount, setFeeAmount] = useState<number | null>(null);
 
   const [checking, setChecking] = useState<CashDailyRow | null>(null);
+  const [exporting, setExporting] = useState(false);
   const [day, setDay] = useState<{ date: string; side: DaySide } | null>(null);
   const [date, setDate] = useState(new Date());
   const [bank, setBank] = useState<number | null>(null);
@@ -159,6 +162,21 @@ export default function CashbookAccountPage() {
       daily.refresh();
     } catch (error) {
       toast.error((error as Error)?.message ?? 'ثبت انجام نشد');
+    }
+  };
+
+  // Every movement in the range shown, ins and outs together.
+  const exportRange = async () => {
+    setExporting(true);
+    try {
+      await downloadFile(
+        `/admin/cashbook/accounts/${accountId}/export?from=${from}&to=${to}`,
+        `${fullAccount?.name ?? 'حساب'}-${from}-${to}.xlsx`,
+      );
+    } catch (error) {
+      toast.error((error as Error)?.message ?? 'دریافت فایل ناموفق بود');
+    } finally {
+      setExporting(false);
     }
   };
 
@@ -282,6 +300,9 @@ export default function CashbookAccountPage() {
                     <DatePickerField label="تا تاریخ" value={rangeTo} onSelect={pickTo} />
                   </>
                 )}
+                <Button variant="outline" size="sm" className="!px-2" aria-label="خروجی اکسل" title="خروجی اکسل" disabled={exporting} onClick={exportRange}>
+                  <IconFileSpreadsheet className="size-4" />
+                </Button>
                 {account?.active && <AccountActions accountId={accountId} onSaved={daily.refresh} />}
                 <Link href={RouteItems.cashbookAccounts.href}>
                   <Button variant="outline" size="sm" className="!px-2" aria-label="بازگشت به حساب‌ها" title="بازگشت به حساب‌ها">

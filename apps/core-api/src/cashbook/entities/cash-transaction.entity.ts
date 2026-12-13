@@ -102,4 +102,17 @@ export class CashTransactionEntity extends BaseEntity {
   /** Set on rows brought in from the old sheet, so importing twice adds nothing. */
   @Property({ nullable: true, unique: true })
   importKey?: string;
+
+  /**
+   * A finance person's check against the bank or the source: ticked as
+   * matching, or flagged as not. Empty until someone looks.
+   */
+  @Property({ nullable: true, length: 10 })
+  review?: 'checked' | 'mismatch';
+
+  @ManyToOne(() => UserEntity, { nullable: true })
+  reviewedBy?: UserEntity;
+
+  @Property({ type: 'timestamp', nullable: true })
+  reviewedAt?: Date;
 }

@@ -56,6 +56,13 @@ export interface CashMeta {
   canSeeUnofficial: boolean;
 }
 
+/** A finance check of a transaction: matched, or flagged as not. */
+export interface CashReview {
+  status: 'checked' | 'mismatch';
+  by: string | null;
+  at: string | null;
+}
+
 export interface CashTransaction {
   id: number;
   kind: CashKind;
@@ -75,6 +82,7 @@ export interface CashTransaction {
   reference: string | null;
   official: boolean;
   fromTasmino?: boolean;
+  review?: CashReview | null;
   tags: Array<{ id: number; name: string }>;
   /** Who recorded it. */
   createdBy?: { id: number; name: string | null } | null;
@@ -256,6 +264,7 @@ export interface CashTransactionLine {
   note: string | null;
   operator: string | null;
   createdAt: string | null;
+  review?: CashReview | null;
 }
 
 export interface CashAttachment {

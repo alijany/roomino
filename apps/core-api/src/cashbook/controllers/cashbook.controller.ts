@@ -9,6 +9,7 @@ import {
   Put,
   Post,
   Query,
+  Res,
   UploadedFile,
   UseGuards,
   UseInterceptors,
@@ -16,6 +17,7 @@ import {
   ValidationPipe,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import type { Response } from 'express';
 import { CurrentUser } from '../../auth/decorators/current-user.decorator';
 import { Roles } from '../../auth/decorators/roles.decorator';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
@@ -31,10 +33,12 @@ import {
   CreateCashTagDto,
   CreateCashTransactionDto,
   DailyBalancesDto,
+  ExportMovementsDto,
   ImportCashDto,
   ListCashTransactionsDto,
   MonthlyReportDto,
   ReconcileAccountDto,
+  ReviewCashDto,
   UpdateCashAccountDto,
   ReorderCashAccountsDto,
   SetRecurringAccessDto,
@@ -197,6 +201,34 @@ export class CashbookController {
     return this.transactions.void(id, dto.reason, user, canSeeUnofficial(user));
   }
 
+  @Put('transactions/:id/review')
+  review(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: ReviewCashDto,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return this.transactions.review(
+      id,
+      dto.status ?? null,
+      user,
+      canSeeUnofficial(user),
+    );
+  }
+
+  @Put('transaction-lines/:id/review')
+  reviewLine(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: ReviewCashDto,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return this.transactions.reviewLine(
+      id,
+      dto.status ?? null,
+      user,
+      canSeeUnofficial(user),
+    );
+  }
+
   @Get('balances')
   balances(@CurrentUser() user: UserEntity) {
     return this.transactions
@@ -213,6 +245,29 @@ export class CashbookController {
     @CurrentUser() user: UserEntity,
   ) {
     return this.accounts.daily(id, dto, canSeeUnofficial(user));
+  }
+
+  @Get('accounts/:id/export')
+  async exportMovements(
+    @Param('id', ParseIntPipe) id: number,
+    @Query() dto: ExportMovementsDto,
+    @CurrentUser() user: UserEntity,
+    @Res() res: Response,
+  ) {
+    const file = await this.transactions.exportMovements(
+      id,
+      dto,
+      canSeeUnofficial(user),
+    );
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
+    res.setHeader(
+      'Content-Disposition',
+      'attachment; filename="movements.xlsx"',
+    );
+    res.send(file);
   }
 
   @Post('accounts/:id/reconciliations')

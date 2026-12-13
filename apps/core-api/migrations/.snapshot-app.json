@@ -3879,6 +3879,54 @@
           "comment": null,
           "enumItems": [],
           "mappedType": "string"
+        },
+        "review": {
+          "name": "review",
+          "type": "varchar(10)",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": 10,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "enumItems": [],
+          "mappedType": "string"
+        },
+        "reviewed_by_id": {
+          "name": "reviewed_by_id",
+          "type": "int4",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": null,
+          "precision": 32,
+          "scale": 0,
+          "default": null,
+          "comment": null,
+          "enumItems": [],
+          "mappedType": "integer"
+        },
+        "reviewed_at": {
+          "name": "reviewed_at",
+          "type": "timestamptz(6)",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": 6,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "enumItems": [],
+          "mappedType": "datetime"
         }
       },
       "name": "cash_transaction_entity",
@@ -3987,6 +4035,19 @@
           "constraintName": "cash_transaction_entity_payment_request_id_foreign",
           "localTableName": "public.cash_transaction_entity",
           "referencedTableName": "public.payment_request_entity",
+          "referencedColumnNames": [
+            "id"
+          ],
+          "updateRule": "cascade",
+          "deleteRule": "set null"
+        },
+        "cash_transaction_entity_reviewed_by_id_foreign": {
+          "columnNames": [
+            "reviewed_by_id"
+          ],
+          "constraintName": "cash_transaction_entity_reviewed_by_id_foreign",
+          "localTableName": "public.cash_transaction_entity",
+          "referencedTableName": "public.user_entity",
           "referencedColumnNames": [
             "id"
           ],
@@ -4266,6 +4327,54 @@
           "comment": null,
           "enumItems": [],
           "mappedType": "string"
+        },
+        "review": {
+          "name": "review",
+          "type": "varchar(10)",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": 10,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "enumItems": [],
+          "mappedType": "string"
+        },
+        "reviewed_by_id": {
+          "name": "reviewed_by_id",
+          "type": "int4",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": null,
+          "precision": 32,
+          "scale": 0,
+          "default": null,
+          "comment": null,
+          "enumItems": [],
+          "mappedType": "integer"
+        },
+        "reviewed_at": {
+          "name": "reviewed_at",
+          "type": "timestamptz(6)",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": 6,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "enumItems": [],
+          "mappedType": "datetime"
         }
       },
       "name": "cash_transaction_line_entity",
@@ -4304,6 +4413,19 @@
       ],
       "checks": [],
       "foreignKeys": {
+        "cash_transaction_line_entity_reviewed_by_id_foreign": {
+          "columnNames": [
+            "reviewed_by_id"
+          ],
+          "constraintName": "cash_transaction_line_entity_reviewed_by_id_foreign",
+          "localTableName": "public.cash_transaction_line_entity",
+          "referencedTableName": "public.user_entity",
+          "referencedColumnNames": [
+            "id"
+          ],
+          "updateRule": "cascade",
+          "deleteRule": "set null"
+        },
         "cash_transaction_line_entity_transaction_id_foreign": {
           "columnNames": [
             "transaction_id"

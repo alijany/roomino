@@ -4,6 +4,7 @@ import {
   IsArray,
   IsBoolean,
   IsEnum,
+  IsIn,
   IsInt,
   IsNotEmpty,
   IsOptional,
@@ -208,6 +209,13 @@ export class VoidCashTransactionDto {
   reason: string;
 }
 
+/** `null` takes the mark off again. */
+export class ReviewCashDto {
+  @IsOptional()
+  @IsIn(['checked', 'mismatch'])
+  status?: 'checked' | 'mismatch' | null;
+}
+
 // --- import ------------------------------------------------------------------
 
 export class ImportRowDto {
@@ -248,6 +256,13 @@ export class MonthlyReportDto {
 export class DailyBalancesDto {
   @Matches(/^\d{4}-\d{2}-\d{2}$/) from: string;
   @Matches(/^\d{4}-\d{2}-\d{2}$/) to: string;
+}
+
+export class ExportMovementsDto extends DailyBalancesDto {
+  /** Only what came in, or only what went out; both when left out. */
+  @IsOptional()
+  @IsIn(['in', 'out'])
+  side?: 'in' | 'out';
 }
 
 export class ReconcileAccountDto {

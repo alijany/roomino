@@ -215,6 +215,17 @@ export function useImportTasmino() {
   );
 }
 
+/** Ticks a transaction (or one payment inside a batch) as matched or not; `null` clears it. */
+export async function reviewCash(
+  target: 'transactions' | 'transaction-lines',
+  id: number,
+  status: 'checked' | 'mismatch' | null,
+) {
+  await putFetcher<{ status: 'checked' | 'mismatch' | null }, unknown>(`${BASE}/${target}/${id}/review`, {
+    arg: { status },
+  });
+}
+
 export function useCashTransactionLines(id: number | null) {
   return useSwrHelper(
     useSWR<{ items: CashTransactionLine[] }>(
