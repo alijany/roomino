@@ -10,17 +10,16 @@ import { jalaliDate } from './cashbook.util';
 export function TransactionRow({
   tx,
   action,
-  plain,
+  noSign,
 }: {
   tx: CashTransaction;
   action?: React.ReactNode;
-  /** The amount in the default colour and without a sign, where the list already says which way it moves. */
-  plain?: boolean;
+  /** Leave off the + and −, where the list already says which way it moves. */
+  noSign?: boolean;
 }) {
-  const sign = plain ? '' : tx.kind === 'in' ? '+' : tx.kind === 'out' ? '−' : '';
-  const tone = plain
-    ? 'text-slate-800'
-    : tx.kind === 'in' ? 'text-emerald-600' : tx.kind === 'out' ? 'text-rose-600' : 'text-slate-600';
+  const sign = noSign ? '' : tx.kind === 'in' ? '+' : tx.kind === 'out' ? '−' : '';
+  const tone =
+    tx.kind === 'in' ? 'text-emerald-600' : tx.kind === 'out' ? 'text-rose-600' : 'text-slate-600';
   const title =
     tx.kind === 'transfer'
       ? `${tx.account.name} ← ${tx.toAccount?.name ?? ''}`

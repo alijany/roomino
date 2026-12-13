@@ -60,7 +60,7 @@ function DayRow({
         <button type="button" className="flex min-w-0 flex-1 items-center gap-2 text-start" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
           <IconChevronDown className={`size-4 shrink-0 text-slate-400 transition ${open ? 'rotate-180' : ''}`} />
           <div className="min-w-0 flex-1">
-            <TransactionRow tx={tx} plain />
+            <TransactionRow tx={tx} noSign />
           </div>
         </button>
         <ReviewButtons
