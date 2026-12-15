@@ -84,6 +84,16 @@ export function useVoidCashTransaction() {
   );
 }
 
+/** Brings a voided transaction back into the books. */
+export async function restoreCashTransaction(id: number) {
+  await postFetcher<undefined, CashTransaction>(`${BASE}/transactions/${id}/restore`, { arg: undefined });
+}
+
+/** Removes a voided transaction for good, files included. */
+export async function deleteCashTransaction(id: number) {
+  await deleteFetcher<unknown>(`${BASE}/transactions/${id}`);
+}
+
 // --- lookups -----------------------------------------------------------------
 
 export function useSaveCashAccount() {

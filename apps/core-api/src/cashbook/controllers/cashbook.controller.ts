@@ -201,6 +201,22 @@ export class CashbookController {
     return this.transactions.void(id, dto.reason, user, canSeeUnofficial(user));
   }
 
+  @Post('transactions/:id/restore')
+  restore(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return this.transactions.restore(id, canSeeUnofficial(user));
+  }
+
+  @Delete('transactions/:id')
+  removeTransaction(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return this.transactions.remove(id, canSeeUnofficial(user));
+  }
+
   @Put('transactions/:id/review')
   review(
     @Param('id', ParseIntPipe) id: number,

@@ -21,6 +21,7 @@ import {
   MovementRow,
   movementsWorkbook,
 } from '../utils/cashbook-export.util';
+import { CashbookAttachmentService } from './cashbook-attachment.service';
 import { normalizeName, pickNamesake } from '../utils/cashbook-name.util';
 import { CashTagEntity } from '../entities/cash-tag.entity';
 import { CashReconciliationEntity } from '../entities/cash-reconciliation.entity';
@@ -103,7 +104,10 @@ const POPULATE = [
 
 @Injectable()
 export class CashbookTransactionService {
-  constructor(private readonly em: EntityManager) {}
+  constructor(
+    private readonly em: EntityManager,
+    private readonly attachments: CashbookAttachmentService,
+  ) {}
 
   async list(dto: ListCashTransactionsDto, canSeeUnofficial: boolean) {
     const where: FilterQuery<CashTransactionEntity> = {};
@@ -349,6 +353,56 @@ export class CashbookTransactionService {
         review: reviewView(l),
       })),
     };
+  }
+
+  /** Brings a voided transaction back into the books, as it was. */
+  async restore(id: number, canSeeUnofficial: boolean) {
+    const tx = await this.em.findOne(
+      CashTransactionEntity,
+      { id },
+      { populate: POPULATE as never },
+    );
+    if (!tx || (!tx.official && !canSeeUnofficial)) {
+      throw new NotFoundException('تراکنش یافت نشد');
+    }
+    if (!tx.voided) {
+      throw new BadRequestException('این تراکنش باطل نشده است');
+    }
+    // A closed account takes no new movement, and this is one again.
+    await this.activeAccount(tx.account.id, canSeeUnofficial);
+    if (tx.toAccount)
+      await this.activeAccount(tx.toAccount.id, canSeeUnofficial);
+
+    tx.voided = false;
+    tx.voidReason = undefined;
+    tx.voidedBy = undefined;
+    await this.em.flush();
+    return toTransactionView(tx);
+  }
+
+  /**
+   * Removes a voided transaction for good, with its files. Only a voided one:
+   * a live entry is voided first, so nothing leaves the books unnoticed.
+   */
+  async remove(id: number, canSeeUnofficial: boolean) {
+    const tx = await this.em.findOne(CashTransactionEntity, { id });
+    if (!tx || (!tx.official && !canSeeUnofficial)) {
+      throw new NotFoundException('تراکنش یافت نشد');
+    }
+    if (!tx.voided) {
+      throw new BadRequestException('فقط تراکنش باطل‌شده حذف می‌شود');
+    }
+    if (tx.importKey) {
+      throw new BadRequestException(
+        'این تراکنش از واردسازی آمده و با واردسازی دوباره برمی‌گردد؛ باطل بماند',
+      );
+    }
+
+    await this.em.nativeDelete(CashTransactionLineEntity, { transaction: id });
+    await this.attachments.discardFor(id);
+    this.em.remove(tx);
+    await this.em.flush();
+    return { ok: true };
   }
 
   /** What came into and went out of one account in a range, as a workbook. */

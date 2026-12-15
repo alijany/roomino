@@ -17,15 +17,17 @@ import {
   IconDots,
   IconEye,
   IconPencil,
+  IconArrowBackUp,
   IconFilterOff,
   IconPlus,
   IconSearch,
+  IconTrash,
   IconX,
 } from '@tabler/icons-react';
 import { addMonths, endOfMonth, format as formatJalali, startOfMonth } from 'date-fns-jalali';
 import { useState } from 'react';
 import { toast } from 'react-toastify';
-import { useCashMeta, useCashTransactions, useVoidCashTransaction } from '../cashbook.api';
+import { deleteCashTransaction, restoreCashTransaction, useCashMeta, useCashTransactions, useVoidCashTransaction } from '../cashbook.api';
 import { MultiPicker } from '../cashbook.component.multi-picker';
 import { TransactionDetails } from '../cashbook.component.transaction-details';
 import { TransactionForm } from '../cashbook.component.transaction-form';
@@ -61,6 +63,10 @@ export default function CashbookTransactionsPage() {
   const [editing, setEditing] = useState<CashTransaction | null>(null);
   const [viewing, setViewing] = useState<CashTransaction | null>(null);
   const [voiding, setVoiding] = useState<CashTransaction | null>(null);
+  const [restoring, setRestoring] = useState<CashTransaction | null>(null);
+  const [restoreBusy, setRestoreBusy] = useState(false);
+  const [deleting, setDeleting] = useState<CashTransaction | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
   const [reason, setReason] = useState('');
 
   const list = useCashTransactions({
@@ -128,6 +134,36 @@ export default function CashbookTransactionsPage() {
       list.refresh();
     } catch (error) {
       toast.error((error as Error)?.message ?? 'ابطال انجام نشد');
+    }
+  };
+
+  const confirmRestore = async () => {
+    if (!restoring) return;
+    setRestoreBusy(true);
+    try {
+      await restoreCashTransaction(restoring.id);
+      toast.success('تراکنش بازگردانده شد');
+      setRestoring(null);
+      list.refresh();
+    } catch (error) {
+      toast.error((error as Error)?.message ?? 'بازگردانی انجام نشد');
+    } finally {
+      setRestoreBusy(false);
+    }
+  };
+
+  const confirmDelete = async () => {
+    if (!deleting) return;
+    setDeleteBusy(true);
+    try {
+      await deleteCashTransaction(deleting.id);
+      toast.success('تراکنش حذف شد');
+      setDeleting(null);
+      list.refresh();
+    } catch (error) {
+      toast.error((error as Error)?.message ?? 'حذف انجام نشد');
+    } finally {
+      setDeleteBusy(false);
     }
   };
 
@@ -329,6 +365,30 @@ export default function CashbookTransactionsPage() {
                           >
                             <IconEye className="size-4" />
                           </Button>
+                          {tx.voided && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="!px-2"
+                              aria-label="بازگردانی"
+                              title="بازگردانی"
+                              onClick={() => setRestoring(tx)}
+                            >
+                              <IconArrowBackUp className="size-4" />
+                            </Button>
+                          )}
+                          {tx.voided && !tx.fromTasmino && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="!px-2 text-rose-600"
+                              aria-label="حذف"
+                              title="حذف"
+                              onClick={() => setDeleting(tx)}
+                            >
+                              <IconTrash className="size-4" />
+                            </Button>
+                          )}
                           {!tx.voided && (
                             <Menu as="div" className="relative">
                               <MenuButton
@@ -395,6 +455,14 @@ export default function CashbookTransactionsPage() {
         <TransactionDetails
           tx={viewing}
           onClose={() => setViewing(null)}
+          onRestore={(tx) => {
+            setViewing(null);
+            setRestoring(tx);
+          }}
+          onDelete={(tx) => {
+            setViewing(null);
+            setDeleting(tx);
+          }}
           onEdit={(tx) => {
             setViewing(null);
             setEditing(tx);
@@ -403,6 +471,50 @@ export default function CashbookTransactionsPage() {
 
         <TransactionForm isOpen={formOpen} onClose={() => setFormOpen(false)} onSaved={list.refresh} />
         <TransactionForm isOpen={!!editing} editing={editing} onClose={() => setEditing(null)} onSaved={list.refresh} />
+
+        <Modal isOpen={!!deleting} onClose={() => setDeleting(null)} className="bg-white lg:min-w-[420px]">
+          <div className="space-y-4 p-5">
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-bold text-slate-800">حذف تراکنش</h3>
+              <Button variant="outline" className="!px-2" onClick={() => setDeleting(null)} aria-label="بستن">
+                <IconX className="size-5" />
+              </Button>
+            </div>
+            <p className="text-sm leading-7 text-slate-500">
+              تراکنش همراه با پیوست‌هایش برای همیشه پاک می‌شود و برگشت ندارد.
+            </p>
+            <div className="flex gap-3">
+              <Button className="flex-1 !bg-rose-600" disabled={deleteBusy} onClick={confirmDelete}>
+                حذف
+              </Button>
+              <Button variant="ghost" className="flex-1 bg-slate-100" onClick={() => setDeleting(null)}>
+                انصراف
+              </Button>
+            </div>
+          </div>
+        </Modal>
+
+        <Modal isOpen={!!restoring} onClose={() => setRestoring(null)} className="bg-white lg:min-w-[420px]">
+          <div className="space-y-4 p-5">
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-bold text-slate-800">بازگردانی تراکنش</h3>
+              <Button variant="outline" className="!px-2" onClick={() => setRestoring(null)} aria-label="بستن">
+                <IconX className="size-5" />
+              </Button>
+            </div>
+            <p className="text-sm text-slate-500">
+              تراکنش دوباره به موجودی حساب و گزارش‌ها برمی‌گردد. دلیل ابطال قبلی پاک می‌شود.
+            </p>
+            <div className="flex gap-3">
+              <Button className="flex-1" disabled={restoreBusy} onClick={confirmRestore}>
+                بازگردانی
+              </Button>
+              <Button variant="ghost" className="flex-1 bg-slate-100" onClick={() => setRestoring(null)}>
+                انصراف
+              </Button>
+            </div>
+          </div>
+        </Modal>
 
         <Modal isOpen={!!voiding} onClose={() => setVoiding(null)} className="bg-white lg:min-w-[420px]">
           <div className="space-y-4 p-5">

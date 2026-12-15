@@ -141,4 +141,24 @@ export class CashbookAttachmentService {
     await this.em.removeAndFlush(attachment);
     return { ok: true };
   }
+
+  /**
+   * Takes every file of a transaction that is being deleted out of the bucket
+   * and marks its rows for removal; the caller flushes.
+   */
+  async discardFor(transactionId: number) {
+    const rows = await this.em.find(CashTransactionAttachmentEntity, {
+      transaction: transactionId,
+    });
+    for (const attachment of rows) {
+      try {
+        await this.storage.deleteObject(attachment.storageKey);
+      } catch (error) {
+        this.logger.warn(
+          `deleting ${attachment.storageKey}: ${error?.message}`,
+        );
+      }
+    }
+    this.em.remove(rows);
+  }
 }

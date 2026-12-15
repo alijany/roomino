@@ -3,6 +3,7 @@
 import { formatMoney } from '@/libs/format/format.util';
 import { Badge, Button, Modal } from '@/ui/atoms';
 import {
+  IconArrowBackUp,
   IconArrowsExchange,
   IconBuildingBank,
   IconCalendar,
@@ -12,6 +13,7 @@ import {
   IconReceipt,
   IconPencil,
   IconTag,
+  IconTrash,
   IconUser,
   IconUserCheck,
   IconX,
@@ -59,10 +61,16 @@ export function TransactionDetails({
   tx,
   onClose,
   onEdit,
+  onRestore,
+  onDelete,
 }: {
   tx: CashTransaction | null;
   onClose: () => void;
   onEdit?: (tx: CashTransaction) => void;
+  /** Offered on a voided transaction: put it back in the books. */
+  onRestore?: (tx: CashTransaction) => void;
+  /** Offered on a voided transaction: remove it for good. */
+  onDelete?: (tx: CashTransaction) => void;
 }) {
   const hero = tx ? HERO[tx.kind] : HERO.out;
   const lines = useCashTransactionLines(tx?.fromTasmino ? tx.id : null);
@@ -230,6 +238,18 @@ export function TransactionDetails({
               <Button className="flex-1 gap-2" onClick={() => onEdit(tx)}>
                 <IconPencil className="size-4" />
                 ویرایش
+              </Button>
+            )}
+            {onDelete && tx.voided && !tx.fromTasmino && (
+              <Button variant="outline" className="gap-2 text-rose-600" onClick={() => onDelete(tx)}>
+                <IconTrash className="size-4" />
+                حذف
+              </Button>
+            )}
+            {onRestore && tx.voided && (
+              <Button className="flex-1 gap-2" onClick={() => onRestore(tx)}>
+                <IconArrowBackUp className="size-4" />
+                بازگردانی
               </Button>
             )}
             <Button variant="ghost" className="flex-1 bg-slate-100" onClick={onClose}>
