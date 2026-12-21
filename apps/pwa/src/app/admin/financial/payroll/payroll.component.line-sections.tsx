@@ -12,6 +12,7 @@ import { CopyAmount, CopyText } from '../financial.component.copy-amount';
 import { useApplyAdvance, useLineAdvances, useSettlePayrollLine, useUnapplyAdvance, useUnsettlePayrollLine } from './payroll.api';
 import { SettleModal } from './payroll.component.settle-modal';
 import { periodLabel, rial, toLatinNumber } from '../financial.util';
+import { otherDeductionsSplit } from './payroll.util.hybrid';
 import { splitTransfers } from './payroll.util.transfers';
 import { AdvanceItem, Payslip, SettleKind, UpdatePayrollLineDto } from './payroll.types';
 
@@ -359,6 +360,7 @@ export function BreakdownCard({ slip }: { slip: Payslip }) {
   const hybrid = slip.agreement === 'hybrid';
   // A hybrid salary pays these with the extras: net, outside insurance and tax.
   const variable = slip.bonus + slip.commission + slip.onCall + slip.overtime;
+  const other = otherDeductionsSplit(slip);
   return (
     <Card title="محاسبه (ریال)">
       {slip.warnings.length > 0 && (
@@ -410,16 +412,17 @@ export function BreakdownCard({ slip }: { slip: Payslip }) {
         {hybrid && <Row label="خالص حقوق مشمول" value={slip.gross - slip.deficit - slip.workerInsurance - slip.tax} strong />}
         <Row label="مساعده" value={slip.advance} negative />
         <Row label="قسط وام" value={slip.loan} negative />
-        <Row label="سایر کسورات" value={slip.otherDeductions} negative />
+        <Row label="سایر کسورات" value={other.legal} negative />
         <Row label="بیمه تکمیلی" value={slip.supplementaryInsurance} negative />
         <Row label="جمع کسورات" value={slip.totalDeductions} strong negative />
         {hybrid ? (
           <>
-            <Row label="مازاد حقوق توافقی" value={slip.extras - variable} />
+            <Row label="مازاد حقوق توافقی" value={slip.extras - variable + other.extras} />
             <Row label="پاداش" value={slip.bonus} />
             <Row label="پورسانت" value={slip.commission} />
             <Row label="کشیک" value={slip.onCall} />
             <Row label="اضافه‌کار" value={slip.overtime} />
+            {other.extras > 0 && <Row label="سایر کسورات" value={other.extras} negative />}
             <Row label="جمع اضافات هیبرید" value={slip.extras} strong />
           </>
         ) : (

@@ -646,6 +646,42 @@ describe('calculatePayroll — what the sheet had no data for', () => {
       );
     });
 
+    it('takes the other deductions off the extras, leaving the legal package alone', () => {
+      const agreed = 300_000_000;
+      const plain = calculatePayroll(
+        settings,
+        inclusion,
+        input({ agreed, hybrid: true }),
+      );
+      const withOther = calculatePayroll(
+        settings,
+        inclusion,
+        input({ agreed, hybrid: true, otherDeductions: 5_000_000 }),
+      );
+      expect(withOther.extras).toBe(plain.extras - 5_000_000);
+      expect(withOther.net).toBe(plain.net - 5_000_000);
+      // The legal side does not carry it.
+      expect(withOther.totalDeductions).toBe(plain.totalDeductions);
+    });
+
+    it('leaves the part of the other deductions the extras cannot cover with the legal package', () => {
+      const agreed = 300_000_000;
+      const plain = calculatePayroll(
+        settings,
+        inclusion,
+        input({ agreed, hybrid: true }),
+      );
+      const over = plain.extras + 7_000_000;
+      const r = calculatePayroll(
+        settings,
+        inclusion,
+        input({ agreed, hybrid: true, otherDeductions: over }),
+      );
+      expect(r.extras).toBe(0);
+      expect(r.totalDeductions).toBe(plain.totalDeductions + 7_000_000);
+      expect(r.net).toBe(plain.net - over);
+    });
+
     it('pays only the package when the agreed salary does not reach it', () => {
       // 20,000,000 toman agreed; the package (married, one child) is 23,988,105 toman.
       const r = calculatePayroll(

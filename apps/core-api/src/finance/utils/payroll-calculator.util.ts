@@ -63,7 +63,9 @@ export interface PayrollInput {
    * package is paid apart, net — no insurance, no tax. The package's insurance
    * and tax are worked out first; the extras are then the difference between
    * the agreed salary and the package's net, so the take-home is the agreed
-   * salary. A gross agreement is split only above the minimum wage.
+   * salary. A gross agreement is split only above the minimum wage. The month's
+   * bonus, commission, on-call and overtime join the extras, and the other
+   * deductions (سایر کسورات) come off them.
    */
   hybrid?: boolean;
 }
@@ -355,6 +357,10 @@ export function calculatePayroll(
     const all = compute(settings, inclusion, input, fullBase, true);
     overtimeExtra = all.parts.overtime + all.parts.night + all.parts.holiday;
     extras += all.bonus + overtimeExtra;
+    // The other deductions come off the extras too, as the bonus joins them;
+    // whatever the extras cannot cover stays with the legal package.
+    const fromExtras = Math.min(Math.max(input.otherDeductions, 0), extras);
+    extras -= fromExtras;
     source = {
       ...input,
       bonus: 0,
@@ -363,6 +369,7 @@ export function calculatePayroll(
       overtimeHours: 0,
       nightHours: 0,
       holidayHours: 0,
+      otherDeductions: input.otherDeductions - fromExtras,
     };
   }
   const r = compute(settings, inclusion, source, fullBase, true);

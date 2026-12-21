@@ -4,6 +4,7 @@ import { jalaliLabel, tehranToday } from '@/app/dashboard/attendance/attendance.
 import { ReactNode } from 'react';
 import { periodLabel, rial, toPersianWords } from '../financial.util';
 import { Payslip } from './payroll.types';
+import { otherDeductionsSplit } from './payroll.util.hybrid';
 
 /** The company named on every payslip. */
 const COMPANY = 'تسمینو';
@@ -23,6 +24,8 @@ export function PayslipView({ slip }: { slip: Payslip }) {
   const hybrid = slip.agreement === 'hybrid';
   // A hybrid salary pays the variable items with the extras: net, outside insurance and tax.
   const variable = slip.bonus + slip.commission + slip.onCall + slip.overtime;
+  // The other deductions come off a hybrid salary's extras: shown in full, on both sides.
+  const fromExtras = otherDeductionsSplit(slip).extras;
   const earnings: Array<[string, number]> = flat
     ? [
         ['حقوق این ماه', slip.base],
@@ -51,7 +54,7 @@ export function PayslipView({ slip }: { slip: Payslip }) {
     ['بازخرید مرخصی', slip.leaveBuyout],
     ...(hybrid
       ? ([
-          ['مازاد حقوق توافقی', slip.extras - variable],
+          ['مازاد حقوق توافقی', slip.extras - variable + fromExtras],
           ['پاداش', slip.bonus],
           ['پورسانت', slip.commission],
           ['کشیک', slip.onCall],
@@ -72,7 +75,7 @@ export function PayslipView({ slip }: { slip: Payslip }) {
     ['سایر کسورات', slip.otherDeductions],
     ['بیمه تکمیلی', slip.supplementaryInsurance],
   ];
-  const totalEarnings = slip.gross + slip.extras;
+  const totalEarnings = slip.gross + slip.extras + fromExtras;
   const days = slip.days.toLocaleString('fa-IR');
 
   return (
@@ -152,7 +155,7 @@ export function PayslipView({ slip }: { slip: Payslip }) {
         <section className="grid gap-5 md:grid-cols-2 print:grid-cols-2 print:gap-3">
           {/* Only the lines that have an amount: an empty one says nothing on a payslip. */}
           <Statement title="حقوق و مزایا" tone="emerald" rows={earnings.filter(([, value]) => value)} total={['جمع حقوق و مزایا', totalEarnings]} />
-          <Statement title="کسورات" tone="rose" rows={deductions.filter(([, value]) => value)} total={['جمع کسورات', slip.totalDeductions]} />
+          <Statement title="کسورات" tone="rose" rows={deductions.filter(([, value]) => value)} total={['جمع کسورات', slip.totalDeductions + fromExtras]} />
         </section>
 
         {/* Net */}
